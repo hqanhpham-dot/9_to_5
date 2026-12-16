@@ -1,0 +1,277 @@
+/**
+ * Automated playthrough bot. Plays a whole day through the real UI
+ * (keyboard presses and clicks), using a small debug hook only to walk to targets.
+ * Usage: node tools/playthrough.cjs <strategy> [url] [w] [h]
+ * strategies: good, chaos, lazy, boundaries, overtime, mobile
+ */
+const { chromium, devices } = require('playwright');
+const fs = require('fs');
+
+const strategy = process.argv[2] || 'good';
+const url = process.argv[3] || 'http://127.0.0.1:5173/';
+const W = +(process.argv[4] || 1280), H = +(process.argv[5] || 800);
+const out = `shots/${strategy}`;
+fs.mkdirSync(out, { recursive: true });
+
+const INBOX = { 'URGENT: Lunch location changed!!': 3, '(no subject)': 1, 'RE: RE: RE: RE: Thanks': 3, 'Your password expires in 5 minutes!!!': 4, 'Need the March approval by 10 AM': 1, 'Mandatory 3-hour quick sync': 2, 'FREE coffee voucher, click here!': 4, 'Quick question': 2, 'Invoice attached': 4, 'Contract signed, countersign by noon': 1, 'Newsletter: Meet our new printer!': 3, 'Q3 strategy deck (draft 9)': 2 };
+const INVOICE = { 'INV-301': 1, 'INV-288': 2, 'INV-305': 3, 'INV-???': 4, "Luigi's Lunch": 5, 'INV-312': 1, 'INV-9999': 5 };
+
+// Dialogue choice policy per strategy: match on choice text, else default index.
+const PREFS = {
+  good: [/Excited|On it|Thanks, Theo|Help Theo|duplicates first|Which three|Open every panel|sandwich|My lips|Water Greg|I'm in|Read it first|Help him check|Short and honest|Read the manual|I can, if|Keep it short|Ask:|follow up|heading out at five|Show him|Decline politely|"I'll do better|That was me|Close the lid|Respect the chair|Not yet|"Paperclips/],
+  chaos: [/Is there coffee|circle back|Per my last|synergies|Hit it|Derek's yogurt|telling Theo|Reply-all|Tell Derek|Sit in it|Spin around|Take it|Sign it without|Full thunderstorm|Rosa started|Turn around|Pick 13|Unplug|Strategic|47|Forty-two|I quit|Tentative|"I was hoping|"All true/],
+  lazy: [/Nervous|What noise|Not now|Honestly\?|Could this meeting|Ask Theo|Power nap|Skip lunch|Walk away|catch the next|Hand it back|Welcome to|Sure, I'll stay|Sure, I'll do both|Accept|Light drizzle|What's a yogurt|Pick 7/],
+  boundaries: [/Excited|What does "align"|Help Theo|duplicates first|Which three|Open every panel|sandwich|My lips|Water Greg|catch the next|Read it first|Help him check|Short and honest|Read the manual|I can, if|Keep it short|Ask:|follow up|heading out at five|Show him|Decline politely|That was me|Close the lid|Respect the chair|Not yet|"Paperclips/],
+};
+PREFS.mobile = PREFS.good;
+// Says yes to everything and stays late.
+PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five', "Sure, I'll stay").replace('I can, if', "Sure, I'll do both").replace('Decline politely', 'Accept'))];
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctxOpts = strategy === 'mobile' ? { ...devices['iPhone 13'] } : { viewport: { width: W, height: H } };
+  const context = await browser.newContext(ctxOpts);
+  const page = await context.newPage();
+  page.setDefaultTimeout(4000);
+  const log = [];
+  fs.writeFileSync(`${out}/live.txt`, '');
+  const _push = log.push.bind(log);
+  log.push = (...a) => { fs.appendFileSync(`${out}/live.txt`, a.join('\n') + '\n'); return _push(...a); };
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await page.goto(url);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForTimeout(1500);
+  const tap = async (sel) => { const el = page.locator(sel).first(); try { if (strategy === 'mobile') await el.tap(); else await el.click(); } catch (e) { log.push('  tap failed: ' + sel); } };
+  await tap('text=Start your first day');
+  await page.fill('#pname', 'Nhim');
+  await tap('text=Clock in');
+  await page.evaluate(() => { window.__timeScale = 12; });
+
+  const shotAt = new Set();
+  let lastChapter = '';
+  let steps = 0;
+  let stuck = 0;
+  let chapterSteps = 0;
+  let lastSig = '';
+  const t0 = Date.now();
+  const lunchPlan = strategy === 'chaos' ? ['npc:rosa', 'fridge', 'boss_chair', 'noticeboard', 'counter', 'counter', 'counter', 'counter', 'counter', 'safe']
+    : strategy === 'lazy' ? ['couch', 'npc:theo', 'noticeboard']
+      : ['fridge', 'npc:mei', 'npc:rosa', 'npc:sunny', 'theo_plant', 'suggestion_box', 'noticeboard', 'counter'];
+  let lunchIdx = 0;
+  let searchIdx = 0;
+  const searchOrder = ['npc:rosa', 'fridge', 'bookshelf', 'couch', 'filing', 'printer'];
+
+  while (steps++ < 2500) {
+    const st = await page.evaluate(() => {
+      const a = window.__app;
+      const s = a.state;
+      const q = (x) => document.querySelector(x);
+      return {
+        chapter: s ? s.data.chapter : null,
+        minutes: s ? s.data.minutes : 0,
+        stats: s ? s.data.stats : null,
+        target: s && s.currentTask ? s.currentTask.target || null : null,
+        task: s && s.currentTask ? s.currentTask.label : null,
+        dialogue: a.dialogue.isOpen,
+        choices: [...document.querySelectorAll('.choices .choice')].map((b) => b.textContent),
+        mg: q('.mg') ? q('.mg-bar .title').textContent : null,
+        screen: q('.summary') ? 'summary' : q('.ending') ? 'ending' : q('.banner') ? 'banner' : null,
+        busy: a.busy,
+        overlay: a.overlay,
+        playing: a.playing,
+        pos: [a.scene.player.x | 0, a.scene.player.y | 0],
+        acc: a.acc,
+        screens: [...document.querySelectorAll('#ui .screen')].map((e) => e.className).join('|'),
+        emergency: s ? s.data.flags.emergency : null,
+        flags: s ? s.data.flags : {},
+      };
+    });
+    if (st.chapter && st.chapter !== lastChapter) {
+      lastChapter = st.chapter;
+      log.push(`-- chapter ${st.chapter} at ${st.minutes} stats ${JSON.stringify(st.stats)} t=${((Date.now() - t0) / 1000).toFixed(0)}s`);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `${out}/ch-${st.chapter}.png` });
+    }
+    const sig = JSON.stringify([st.chapter, st.minutes, st.dialogue, st.choices, st.mg, st.screen, st.task]);
+    if (sig === lastSig) stuck++; else stuck = 0;
+    lastSig = sig;
+    if (stuck > 60) { log.push('STUCK: ' + sig + ' overlay=' + st.overlay + ' playing=' + st.playing + ' pos=' + st.pos + ' acc=' + st.acc + ' tgt=' + st.target + ' screens=' + st.screens); await page.screenshot({ path: `${out}/stuck.png` });
+      const diag = async () => page.evaluate(() => { const a = window.__app; const g = a.scene.game; return { frame: g.loop.frame, active: a.scene.sys.isActive(), paused: a.scene.sys.isPaused(), sleeping: a.scene.sys.isSleeping(), attract: a.scene.attract, tvx: a.touch.vx, tvy: a.touch.vy, locked: a.scene.bridge.locked(), hidden: document.hidden, cam: a.scene.cameras.main._follow ? [a.scene.cameras.main._follow.x|0, a.scene.cameras.main._follow.y|0] : null, now: a.scene.time.now|0 }; });
+      log.push('DIAG1 ' + JSON.stringify(await diag())); await page.waitForTimeout(1500); log.push('DIAG2 ' + JSON.stringify(await diag()));
+      break; }
+    chapterSteps = st.chapter === lastChapter ? chapterSteps + 1 : 0;
+    if (chapterSteps > 500) { log.push('STUCK IN CHAPTER: ' + sig); await page.screenshot({ path: `${out}/stuck.png` }); break; }
+
+    if (st.screen === 'summary') {
+      await page.screenshot({ path: `${out}/summary.png` });
+      await tap('text=See your ending');
+      await page.waitForTimeout(800);
+      continue;
+    }
+    if (st.screen === 'ending') {
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${out}/ending.png`, fullPage: false });
+      const title = await page.textContent('.ending h2');
+      log.push(`ENDING: ${title}`);
+      log.push(`final stats ${JSON.stringify(st.stats)} flags ${JSON.stringify(st.flags)}`);
+      break;
+    }
+    if (st.screen === 'banner') { await page.waitForTimeout(400); continue; }
+
+    if (st.mg) {
+      const phase = await page.evaluate(() => ({
+        intro: !!document.querySelector('.mg-intro .kicker'),
+        result: !!document.querySelector('.mg-result'),
+      }));
+      if (phase.result) {
+        if (!shotAt.has(st.mg + 'r')) { shotAt.add(st.mg + 'r'); await page.screenshot({ path: `${out}/mg-${st.mg.split(':')[0].replace(/\s/g, '')}-result.png` }); }
+        await tap('.mg-result .btn');
+        await page.waitForTimeout(500);
+        continue;
+      }
+      if (phase.intro) {
+        if (!shotAt.has(st.mg)) { shotAt.add(st.mg); await page.screenshot({ path: `${out}/mg-${st.mg.split(':')[0].replace(/\s/g, '')}-intro.png` }); }
+        await tap('.mg-intro .btn.primary');
+        await page.waitForTimeout(400);
+        continue;
+      }
+      if (st.mg.startsWith('Outlook')) {
+        const subj = await page.textContent('.email .subj').catch(() => null);
+        if (!shotAt.has('inboxplay')) { shotAt.add('inboxplay'); await page.screenshot({ path: `${out}/mg-inbox-play.png` }); }
+        if (subj) {
+          if (strategy === 'chaos' && subj.includes('Thanks')) { const b = page.locator('text=Reply All').first(); if (await b.count()) await tap('text=Reply All'); }
+          if (strategy === 'chaos' && subj.includes('password')) { const b = page.locator('text=Keep my account').first(); if (await b.count()) await tap('text=Keep my account'); }
+          let k = INBOX[subj] || 3;
+          if (strategy === 'lazy') k = 3;
+          if (strategy === 'chaos' && Math.random() < 0.4) k = 1 + Math.floor(Math.random() * 4);
+          if (strategy === 'mobile') { await tap(`.bin:nth-child(${k})`); } else await page.keyboard.press(String(k));
+        }
+        await page.waitForTimeout(250);
+        continue;
+      }
+      if (st.mg.startsWith('Invoice')) {
+        if (!shotAt.has('invplay')) { shotAt.add('invplay'); await page.screenshot({ path: `${out}/mg-invoice-play.png` }); }
+        const t = await page.evaluate(() => { const d = document.querySelector('.doc[data-kind="inv"] h4'); return d ? d.firstChild.textContent : null; });
+        let k = INVOICE[t] || 1;
+        if (strategy === 'chaos' || strategy === 'lazy') k = 1;
+        if (strategy === 'mobile') await tap(`.stamps .stamp:nth-of-type(${k})`); else await page.keyboard.press(String(k));
+        await page.waitForTimeout(2300);
+        continue;
+      }
+      if (st.mg.startsWith('Bank')) {
+        if (!shotAt.has('reconplay')) { shotAt.add('reconplay'); await page.screenshot({ path: `${out}/mg-recon-play.png` }); }
+        const plan = strategy === 'good' || strategy === 'boundaries' || strategy === 'mobile' || strategy === 'overtime'
+          ? [['COMFY SEATS CO', 'Office chairs'], ['CAFE ROYALE', 'ergonomic coffee'], ['BAGEL BROS', 'Team breakfast'], ['BAGEL BROS'], ['NORTHWIND LTD'], ['Northwind payment'], ['HELP'], ['Toner']]
+          : [['COMFY SEATS CO', 'Office chairs'], ['NORTHWIND LTD', 'Northwind payment'], ['HELP']];
+        for (const p of plan) {
+          await tap(`.txrow:not([disabled]):has-text("${p[0]}")`);
+          await page.waitForTimeout(150);
+          if (p[1]) await tap(`.txrow:not([disabled]):has-text("${p[1]}")`);
+          else await tap('text=Flag selected line');
+          await page.waitForTimeout(350);
+        }
+        if (await page.locator('.recon-actions .btn.primary').count()) await tap('.recon-actions .btn.primary');
+        await page.waitForTimeout(800);
+        continue;
+      }
+      if (st.mg.startsWith('Presentation')) {
+        const stepTxt = await page.textContent('.mg-bar .meta');
+        if (!shotAt.has(stepTxt)) { shotAt.add(stepTxt); await page.screenshot({ path: `${out}/mg-pres-${stepTxt.replace(/[^0-9a-z]/gi, '')}.png` }); }
+        if (stepTxt.includes('Step 1')) {
+          const wants = strategy === 'good' || strategy === 'boundaries' || strategy === 'mobile' || strategy === 'overtime' ? ['Invoices checked', 'Bank lines', 'Errors caught'] : ['Coffees', 'Team vibes', 'Emails sorted'];
+          for (const w of wants) await tap(`.pick:has-text("${w}")`);
+          await tap('text=Next: charts');
+        } else if (stepTxt.includes('Step 2')) {
+          for (let i = 0; i < 3; i++) {
+            await tap(`.thumb >> nth=${i}`);
+            await tap(strategy === 'chaos' ? '.pick:has-text("3D exploding pie")' : '.pick:has-text("One big number")');
+            await page.waitForTimeout(450);
+          }
+          await tap('text=Next: order');
+        } else if (stepTxt.includes('Step 3')) {
+          if (strategy !== 'chaos') {
+            // Move "Questions?" (first) to the bottom and the title (last) to the top.
+            await tap('.thumb >> nth=0');
+            for (let i = 0; i < 4; i++) await tap('text=Move down');
+            await tap('.thumb >> nth=3');
+            for (let i = 0; i < 3; i++) await tap('text=Move up');
+          }
+          await tap('text=Present it');
+        } else {
+          const live = await page.evaluate(() => ({ cable: !!document.querySelector('.live .btn.yellow'), n: document.querySelectorAll('.live .choice').length }));
+          if (live.cable) { for (let i = 0; i < 6; i++) { const c = page.locator('.live .btn.yellow'); if (await c.count()) await c.click().catch(() => {}); await page.waitForTimeout(60); } }
+          else if (live.n) {
+            const texts = await page.$$eval('.live .choice', (bs) => bs.map((b) => b.textContent));
+            const re = PREFS[strategy] ? PREFS[strategy][0] : null;
+            let idx = 0;
+            const pref = (PREFS[strategy] || PREFS.good)[0];
+            idx = Math.max(0, texts.findIndex((t) => pref.test(t)));
+            await tap(`.live .choice >> nth=${idx}`);
+          }
+        }
+        await page.waitForTimeout(500);
+        continue;
+      }
+    }
+
+    if (st.dialogue) {
+      if (st.choices.length) {
+        const pref = (PREFS[strategy] || PREFS.good)[0];
+        let idx = st.choices.findIndex((t) => pref.test(t));
+        if (idx < 0) idx = 0;
+        log.push(`  [${st.chapter} ${st.minutes}] choose "${st.choices[idx].slice(1, 70)}"`);
+        if (strategy === 'mobile') await tap(`.choices .choice >> nth=${idx}`); else await page.keyboard.press(String(idx + 1));
+      } else {
+        if (strategy === 'mobile') await page.locator('.dialogue').first().tap({ position: { x: 24, y: 18 } }).catch(() => log.push('  tap failed: dialogue corner')); else await page.keyboard.press('e');
+      }
+      await page.waitForTimeout(140);
+      continue;
+    }
+    if (st.busy) { await page.waitForTimeout(200); continue; }
+
+    // Free roam: decide where to go.
+    let target = st.target;
+    if (st.chapter === 'lunch') {
+      if (lunchIdx < lunchPlan.length) target = lunchPlan[lunchIdx++];
+      else { await page.waitForTimeout(300); continue; } // wait for lunch to end
+    }
+    if (st.chapter === 'emergency' && st.emergency === 'missing_invoice' && !st.flags.emergencyResolved) {
+      target = searchOrder[Math.min(searchIdx++, searchOrder.length - 1)];
+    }
+    if (!target) { await page.waitForTimeout(300); continue; }
+    let ok = false, label = null;
+    for (let attempt = 0; attempt < 4 && !label; attempt++) {
+      ok = await page.evaluate(([t, k]) => {
+        const a = window.__app;
+        const tp = a.scene.targetPos(t);
+        if (!tp) return false;
+        const r = tp.rect;
+        const spots = [
+          [r.x + r.w / 2, t.startsWith('npc:') ? r.y + r.h + 14 : r.y + r.h + 18, 'up'],
+          [r.x - 22, r.y + r.h - 4, 'right'],
+          [r.x + r.w + 22, r.y + r.h - 4, 'left'],
+          [r.x + r.w / 2, r.y - 12, 'down'],
+        ];
+        const [x, y, d] = spots[k];
+        a.scene.player.place(x, y, d);
+        return true;
+      }, [target, attempt]);
+      if (!ok) break;
+      await page.waitForTimeout(250);
+      label = await page.evaluate(() => document.querySelector('.prompt:not(.hidden)')?.textContent || null);
+    }
+    if (!ok) { log.push('no target pos ' + target); await page.waitForTimeout(300); continue; }
+    if (!label) { log.push(`  no prompt near ${target}`); }
+    if (strategy === 'mobile') await tap('.act-btn'); else await page.keyboard.press('e');
+    await page.waitForTimeout(300);
+  }
+  log.push(`steps ${steps}, time ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  log.push('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
+  fs.writeFileSync(`${out}/log.txt`, log.join('\n'));
+  console.log(log.filter((l) => !l.startsWith('  [')).join('\n'));
+  await browser.close();
+})();
