@@ -186,7 +186,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--yellow
 /* Main menu */
 .menu { flex-direction: column; gap: 18px; text-align: center; background: radial-gradient(ellipse at 50% 45%, rgba(35,48,74,0.62) 0%, rgba(35,48,74,0.45) 45%, rgba(35,48,74,0.7) 100%); }
 .logo { color: var(--cream); filter: drop-shadow(0 6px 0 rgba(0,0,0,0.25)); }
-.logo .t1 { font-family: var(--font-head); font-weight: 800; font-size: clamp(54px, 11vw, 112px); line-height: 0.9; letter-spacing: 0.02em; word-spacing: -0.05em; color: var(--coral); -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; }
+.logo .t1 { font-family: var(--font-head); font-weight: 800; font-size: clamp(54px, 11vw, 112px); line-height: 0.9; letter-spacing: 0.02em; word-spacing: 0.1em; color: var(--coral); -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill; }
 .logo .t2 { font-family: var(--font-head); font-weight: 800; font-size: clamp(26px, 5vw, 46px); line-height: 1; color: var(--cream); -webkit-text-stroke: 2px var(--navy); paint-order: stroke fill; margin-top: 4px; }
 .tagline { color: var(--cream); font-weight: 800; font-size: clamp(15px, 2.4vw, 19px); text-shadow: 0 2px 0 var(--navy); max-width: min(620px, 90vw); background: rgba(35,48,74,0.55); padding: 6px 14px; border-radius: 12px; }
 .menu .buttons { display: flex; flex-direction: column; gap: 12px; width: min(300px, 86vw); }
