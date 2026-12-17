@@ -402,8 +402,11 @@ export class OfficeScene extends Phaser.Scene {
     const sx = (wx - cam.worldView.x) * cam.zoom;
     const sy = (wy - cam.worldView.y) * cam.zoom;
     p.classList.remove('hidden');
-    p.style.left = `${sx}px`;
-    p.style.top = `${sy - 6}px`;
+    // Keep the prompt on screen and below the HUD cards, so it never hides under them.
+    const half = (p.offsetWidth || 160) / 2 + 8;
+    const minTop = window.innerWidth <= 520 ? 146 : 128;
+    p.style.left = `${Math.min(Math.max(sx, half), window.innerWidth - half)}px`;
+    p.style.top = `${Math.max(sy - 6, minTop)}px`;
     const span = p.querySelector('span:last-child') as HTMLElement;
     if (span.textContent !== label) span.textContent = label;
   }

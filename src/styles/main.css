@@ -484,3 +484,14 @@ body.talking .touch { display: none; }
   .title-card .buttons { gap: 6px; }
   .title-card .btn-row .btn { min-height: 40px; }
 }
+@media (max-width: 520px) {
+  .hud-stats { grid-template-columns: auto 34px 16px; column-gap: 4px; padding: 5px 6px; }
+  .stat-ico, .stat-ico svg { width: 15px; height: 15px; }
+  .hud-clock .chap { font-size: 10px; letter-spacing: 0.4px; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prompt { z-index: 5; }
+}
+@media (max-width: 360px) {
+  .hud-clock .face { display: none; }
+  .hud-clock .chap { max-width: 92px; }
+  .hud-clock .time { font-size: 17px; }
+}
