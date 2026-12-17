@@ -19,7 +19,7 @@ No login, install or setup. Works in a current desktop browser (tested in Chromi
 | Task list | Tab | Clipboard button, top right |
 | Pause, settings, restart, main menu | Esc | Pause button, top right |
 
-When you are close enough to use something, a ring appears under it and a dark prompt shows its name, for example "E Clock in". If you press E with nothing in range, a message says so.
+When you are close enough to use something, a ring appears under it and a dark prompt shows its name, for example "E Clock in". If two things are in reach, the one for your current goal wins. If you press E with nothing in range, a message says so. If a click-walk cannot get there, a message says so too.
 
 ## What you are doing
 

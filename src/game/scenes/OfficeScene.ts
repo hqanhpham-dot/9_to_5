@@ -162,7 +162,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   // ---------------- mouse walking ----------------
-  private auto: { pts: { x: number; y: number }[]; i: number; target: string | null; best: number; stuck: number } | null = null;
+  private auto: { pts: { x: number; y: number }[]; i: number; target: string | null; best: number; stuck: number; retries?: number } | null = null;
   private lastNothing = 0;
 
   private clickedTarget(wx: number, wy: number): string | null {
@@ -248,6 +248,11 @@ export class OfficeScene extends Phaser.Scene {
     }
     const p = a.pts[a.i];
     if (!p) {
+      // People move around: re-plan to where the target is now, a couple of times.
+      if (a.target && (a.retries ?? 0) < 2) {
+        const g = this.approachPoint(a.target);
+        if (g) { this.auto = { pts: route(this.player.x, this.player.y, g.x, g.y), i: 0, target: a.target, best: Infinity, stuck: 0, retries: (a.retries ?? 0) + 1 }; return this.steerAuto(dt); }
+      }
       this.auto = null;
       if (a.target) this.bridge.feedback('Can\'t quite reach that from here. Try walking a bit closer.');
       return null;
@@ -369,6 +374,12 @@ export class OfficeScene extends Phaser.Scene {
       if (!tp) continue;
       const d = this.distToRect(this.player.x, this.player.y, tp.rect);
       if (d < bd && this.bridge.label(id)) { bd = d; best = id; }
+    }
+    // If the current objective is in reach, it wins over anything else nearby.
+    const goal = this.bridge.marker();
+    if (goal && best !== goal) {
+      const gp = this.targetPos(goal);
+      if (gp && this.bridge.label(goal) && this.distToRect(this.player.x, this.player.y, gp.rect) < RANGE) best = goal;
     }
     this.focusId = best;
     if (best) {

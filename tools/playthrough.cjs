@@ -54,6 +54,7 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
   const CLICKY = strategy === 'mobile' || MOVE === 'mouse';
   const TIME = +(process.env.TIME || (MOVE === 'teleport' ? 12 : 1));
   await page.evaluate((t) => { window.__timeScale = t; }, TIME);
+  if (process.env.START) { await page.waitForTimeout(1200); page.evaluate((c) => window.__app.debugStart(c, { flags: { emergencyResolved: true } }), process.env.START).catch(() => {}); await page.waitForTimeout(2500); }
 
   const shotAt = new Set();
   let lastChapter = '';
@@ -273,6 +274,20 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
       }
       steps += 1;
       label = await promptNow();
+      // Nudge until the prompt names the target (another thing nearby can steal the focus).
+      const want = await page.evaluate((t) => window.__app.scene.bridge.label(t), target);
+      for (let n = 0; n < 8 && label && want && !label.endsWith(want) && !(await interrupted()); n++) {
+        const [x, y] = await pos();
+        const c = await page.evaluate((t) => { const r = window.__app.scene.targetPos(t).rect; return [r.x + r.w / 2, r.y + r.h / 2]; }, target);
+        const keys = [];
+        if (c[0] - x > 6) keys.push('ArrowRight'); else if (c[0] - x < -6) keys.push('ArrowLeft');
+        if (c[1] - y > 6) keys.push('ArrowDown'); else if (c[1] - y < -6) keys.push('ArrowUp');
+        for (const kk of keys) await page.keyboard.down(kk);
+        await page.waitForTimeout(90);
+        for (const kk of keys) await page.keyboard.up(kk);
+        label = await promptNow();
+      }
+      if (label && want && !label.endsWith(want)) log.push(`  keys: prompt "${label}" but wanted "${want}" at ${(await pos()).map((v) => v | 0)}`);
     } else if (MOVE === 'mouse') {
       ok = true;
       for (let k = 0; k < 12; k++) {

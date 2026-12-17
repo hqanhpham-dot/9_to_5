@@ -45,7 +45,7 @@ export function mainMenu(canContinue: boolean): Promise<MenuChoice> {
         btn(`Endings found: ${found} of ${ENDINGS.length}`, 'endings'),
         btn('How to play', 'howto'),
         btn('Settings', 'settings')),
-      h('div', { class: 'foot' }, 'About 15 minutes. Best with a keyboard. Works with touch.'));
+      h('div', { class: 'foot' }, 'About 15 minutes. Play with keyboard or mouse. Works with touch.'));
     first.focus();
   });
 }

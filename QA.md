@@ -1,5 +1,21 @@
 # QA report
 
+## Round 2: external playtest readiness (17 December 2026)
+
+Goal: an outside tester can open the public URL and finish the game with a normal keyboard or mouse, without developer tools.
+
+What changed: a loading screen, mouse walking (click the floor, or click a person or object to walk up and use it), a clickable "Use" prompt, a clickable objective that walks you to the current goal, a message when you press E with nothing in range, and a hidden Playtest Mode (`?playtest=1`). Story, characters and balance are unchanged.
+
+How it was tested: the same bot as before, but with no teleporting and the game clock at normal speed, so walking time counts against the real chapter time limits. It only sends real input: arrow keys and E in keyboard mode, mouse clicks in mouse mode. It reads the game state only to decide where to go next.
+
+ROUND2_TABLE
+
+Blocker found and fixed: **the projector could not be reached on foot.** It sits on the meeting table and its use area was inside the table, so the 3:30 presentation (a required step) only worked with the old teleporting bot. Its use area now reaches the front edge of the table. A grid search over the whole map then confirmed that each of the 22 usable objects has a free, reachable standing spot within use range.
+
+Playtest Mode checks: "Show this ending now" showed the summary and the chosen ending (CEO's Favorite). "Set up at Clock Out" for The Resignation Letter, played with mouse clicks only, ended on The Resignation Letter. A unit test checks that every one of the 12 ending setups leads to its ending. With no `?playtest=1` in the URL, the panel is not in the page.
+
+## Round 1 (16 December 2026)
+
 Date: 16 December 2026. Build: production build served with `vite preview`, headless Chromium (Playwright).
 
 ## How the game was tested

@@ -101,7 +101,7 @@ export const FURNITURE: Placement[] = [
   // Pantry
   { key: 'counter', x: 20, y: 472, foot: [0, 40], id: 'counter' },
   { key: 'fridge', x: 334, y: 462, foot: [0, 40], id: 'fridge' },
-  { key: 'vending', x: 404, y: 452, foot: [0, 40], id: 'vending' },
+  { key: 'vending', x: 486, y: 520, foot: [0, 40], id: 'vending' },
   { key: 'stool', x: 120, y: 680 },
   { key: 'stool', x: 252, y: 680 },
   { key: 'pantry_table', x: 150, y: 650, foot: [16, 24] },
