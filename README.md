@@ -1,6 +1,6 @@
 # 9 to 5: Office Survival
 
-*A chaotic little office. One very long day. A questionable career.*
+*Your first day at the office. The printer has opinions. So does Derek.*
 
 A small 2D top down cartoon comedy game that runs in the browser. You are a new Junior Associate at Paperclip & Partners, a company nobody fully understands. You have one day, from 8:30 AM to 5:00 PM, to survive emails, invoices, a bank reconciliation, a meeting that should have been an email, a printer with opinions, and a manager who needs something "real quick".
 
@@ -25,7 +25,7 @@ One run takes roughly 12 to 18 minutes. There are 12 endings, including 2 secret
 | Time | Chapter | What happens |
 | --- | --- | --- |
 | 8:30 | Clock In | Meet Sunny from HR, clock in, find your desk, meet Theo the intern |
-| 9:00 | Inbox Apocalypse | Mini-game: sort 12 emails into Urgent, Delegate, Ignore, Suspicious |
+| 9:00 | Inbox Chaos | Mini-game: sort 12 emails into Urgent, Important, Normal and Spam or Suspicious |
 | 10:00 | Finance Chaos | Mini-games: Invoice Chaos (approve, reject, ask, flag) and Bank Reconciliation |
 | 11:30 | Meeting Madness | A "quick sync" with Derek. The CEO may walk in |
 | 13:00 | Lunch Break | Free roam: fridge, couch nap, gossip, lottery, vending machine, Derek's chair, the plant |
@@ -37,7 +37,9 @@ Stats: **Energy**, **Performance**, **Reputation**, **Chaos**. Coffee, naps, lun
 
 ### Endings
 
-Employee of the Month, Fired on Monday, Finance Jail, Corporate Machine, Professional Napper, CEO's Favorite, Startup Millionaire, The Eternal Intern, The Resignation Letter, Corporate Villain, plus two secret endings: Healthy Boundaries and Circle Back Next Quarter. Each ending has its own illustrated scene, a short story, a "How you got here" list based on what you actually did, and a replay button. Found endings are kept in the Endings collection.
+Some endings come from how well you work, others from specific combinations of choices. Healthy Boundaries needs good work plus at least two deliberate "no"s and leaving at five; Circle Back needs buzzwords both out loud and on your slides; a player who gossips and blames coworkers cannot be Employee of the Month. The full rules are in [PLAYTEST_GUIDE.md](PLAYTEST_GUIDE.md) (spoilers).
+
+Employee of the Month, Fired on Monday, Finance Jail, Corporate Machine, Professional Napper, CEO's Favorite, Startup Millionaire, The Eternal Intern, The Resignation Letter, Corporate Villain, plus two secret endings: Healthy Boundaries and Circle Back Next Quarter. Each ending has its own illustrated scene, a short story, a "How you got here" list based on what you actually did, a hint for one ending you have not found yet, and a replay button. Found endings are kept in the Endings collection, which can be reset in Settings.
 
 ## Playtesting
 
@@ -65,6 +67,7 @@ src/
   ui/                 HUD, dialogue, screens, touch controls, ending art
 tests/core.test.ts    unit tests for the game logic
 tools/playthrough.cjs automated playthrough bot (Playwright)
+tools/flows.cjs       checks title screen, save, continue, restart, ending, collection and reset
 ```
 
 ## Run locally
@@ -84,10 +87,13 @@ Automated playthrough (needs Playwright and a Chromium browser):
 ```bash
 npm i -D playwright && npx playwright install chromium
 npm run build && npm run preview &
-node tools/playthrough.cjs good http://127.0.0.1:4173/     # strategies: good, chaos, lazy, boundaries, mobile
+node tools/playthrough.cjs good http://127.0.0.1:4173/
+# strategies: good, boundaries, overtime, lazy, chaos, napper, villain, circleback, startup, resign, ceo, intern, mobile
+# env: MOVE=keys|mouse (walk for real instead of teleporting), TIME=<clock speed>, ROTATE=1 (flip phone orientation), DPR=2
+node tools/flows.cjs http://127.0.0.1:4173/
 ```
 
-The bot plays through the real UI (key presses, clicks and taps) and writes screenshots and a log to `shots/<strategy>/`. To keep runs short it teleports the player next to each target instead of walking, and it speeds up the in game clock.
+The bot plays through the real UI (key presses, clicks and taps) and writes screenshots and a log to `shots/<strategy>/`. By default it teleports the player next to each target instead of walking and speeds up the in game clock; with `MOVE=keys` or `MOVE=mouse` it walks with real input at normal clock speed. Each strategy is a player type aimed at one ending. The log ends with any clock watchdog reports.
 
 ## Deployment
 
@@ -109,30 +115,26 @@ The game is a static site. `npm run build` writes everything to `dist/`, which a
 | Chaos Engine: 16 events, conditions, chapter rules, follow up chains | Done |
 | 12 endings with art, story, reasons and replay | Done |
 | Endings collection with hints | Done |
-| Main menu, name screen, how to play, settings, pause, task list, summary | Done |
-| Autosave after each scene, continue from menu, corrupted save handling | Done |
+| Title screen (pitch, 12 endings, about 15 minutes, cast, Play or Continue with where you left off, sound toggle) | Done |
+| Name screen, how to play, settings, pause, task list, summary | Done |
+| Clock watchdog: logs stalls to `window.__clockDiag` and repairs a stopped game loop or a stuck overlay | Done |
+| Autosave after each scene, continue from menu, corrupted save handling, reset endings | Done |
 | Settings: sound on or off, text speed (normal, fast, instant), reduce motion | Done |
 | Touch controls (joystick and Use button) | Done, tested in phone emulation only |
 | Copy result to clipboard | Done |
 
 ## QA report
 
-What was actually run:
+Full results, including what was not tested, are in [QA.md](QA.md). Summary of the latest round (17 December 2026):
 
-- **Unit tests:** 21 Vitest tests covering stat clamping, flags and time, chapter time caps, save validation and corrupted saves, the Chaos Engine (scheduling, cooldowns, chapter rules, conditions), all 12 ending rules and their priority, emergency selection and NPC routing. All pass.
-- **Type check and build:** `tsc --noEmit` clean, production build passes.
-- **Automated full day playthroughs** in headless Chromium at 1280 x 800, through the real UI: see the table below. Each run went from the main menu to the ending screen with no console errors or page errors.
-- **Phone emulation:** the same bot in iPhone 13 emulation (390 x 844, touch events), using taps on the Use button, dialogue, choices and mini-game buttons.
-- **Visual checks:** screenshots of menu, HUD, dialogue, all four mini-games, summary and ending screens were reviewed at desktop size and in phone emulation.
-
-Playthrough results are listed in `QA.md`.
-
-Bugs found by the bot and fixed: the day could not finish at Clock Out (task check after the final talk), click blocking by an invisible overlay, Derek disappearing during the 2 PM emergency (a walk from lunch finished after the new chapter started and hid him), CEO's Favorite being too easy to reach, and Healthy Boundaries being shadowed by CEO's Favorite.
+- 26 unit tests pass, including one that checks each of the 12 Playtest ending setups leads to its ending.
+- Each of the 12 endings was reached by a full UI playthrough: the bot uses the real dialogue, choices and mini-games. Most of those runs teleport between targets; several also ran with real walking (keyboard or mouse) at normal clock speed.
+- Title screen, save, continue, restart, ending, collection and reset flows checked by `tools/flows.cjs`.
+- Phone results are from Chromium device emulation (iPhone 13, iPhone SE, 360 px Android size), not real phones.
 
 ## Known limitations
 
-- Not tested on a real phone or tablet, only in Chromium device emulation. Safari and Firefox have not been tested.
-- The playthrough bot teleports between targets, so it does not prove that every spot can be reached on foot. Doors and routes were checked by hand in screenshots, not exhaustively.
+- Not tested on a real phone or tablet, only in Chromium device emulation. Safari and Firefox have not been tested. Orientation changes were tested by resizing the emulated viewport, not by rotating a device.
 - Balance is tuned from a handful of bot runs, not from real players.
 - No music, only short synthesized sound effects.
 - English only.

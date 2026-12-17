@@ -1,5 +1,68 @@
 # QA report
 
+## Round 3: product improvement sprint (17 December 2026)
+
+Builds tested: local production builds served with `vite preview`, headless Chromium (Playwright). "Fast" runs use the real dialogue, choices and mini-games but teleport the player next to each target and run the clock 6 times faster. "Real-time" runs walk with real input (arrow keys or mouse clicks) at normal clock speed.
+
+### 1. Ending balance
+
+Audit findings:
+
+- **Why Healthy Boundaries caught both the good and the boundaries bots.** Its rule was "left at five, pushed back once, performance 55+, energy 35+", and it is checked before Employee of the Month. The sensible answer to Derek's "real quick" request ("I can, if the report moves to tomorrow morning") counted as pushing back, and declining a calendar invite counted too. So almost every careful player who left at five got the "rarest" ending, and Employee of the Month was rarely seen.
+- **The overtime bot never stayed late.** Its choice pattern said "Sure, I'll stay" but the label is "Sure. I'll stay." (full stop). Earlier "overtime" results were really "takes extra work, leaves at five". Corporate Machine had never been reached by a UI run.
+- **A villain could be Employee of the Month.** A run that spread the rumor, blamed Theo and blamed Rosa (4 mean moves) ended with chaos 42, just under the villain threshold of 45, and high performance gave Employee of the Month.
+- Circle Back only counted buzzwords, so the chaos bot qualified for it by accident (Finance Jail won only because it is checked first).
+
+Changes (story, text and the 12 endings unchanged):
+
+| Ending | Before | After |
+| --- | --- | --- |
+| Healthy Boundaries | Left at five + 1 pushback + perf 55 + energy 35 | Left at five, never accepted the extra work, perf 60, energy 45, and at least 2 deliberate boundaries out of 4: pushed back on the "real quick" request, kept the lunch break, declined "Sync about the sync", skipped the surprise team-building to finish work. Its "How you got here" lists the ones you did |
+| Employee of the Month | Perf 68 + rep 58 | Same, plus at most 1 mean move |
+| Corporate Villain | 3 mean moves + chaos 45 | 3 mean moves + chaos 35 |
+| Circle Back | 4 buzzwords | 4 buzzwords, at least 2 said out loud and at least 1 in the presentation |
+
+Small supporting changes: keeping your lunch break and declining the invite now each get a one-line reaction, so the choice does not feel ignored. The calendar invite no longer counts as pushing back on a work request.
+
+### 2. Endings reached through the UI
+
+Each strategy is a player type. All runs went from the title screen to the ending screen with no console errors and no watchdog reports.
+
+| Ending | Strategy | Fast run | Real-time run |
+| --- | --- | --- | --- |
+| Employee of the Month | good (takes the extra work, leaves at five) | Yes | Yes, round 2 (mouse) |
+| Healthy Boundaries | boundaries | Yes | Yes, mouse, 1280 x 800, 10 min |
+| Corporate Machine | overtime | Yes | Not run |
+| Fired on Monday | lazy | Yes | Yes, round 2 (keyboard) |
+| Finance Jail | chaos | Yes | Yes, round 2 (mouse) |
+| Professional Napper | napper | Yes | Yes, keyboard, 1280 x 800, 8 min |
+| Corporate Villain | villain | Yes | Yes, keyboard, 1600 x 900, 14 min |
+| Circle Back Next Quarter | circleback | Yes | Yes, mouse, 1366 x 768, 10 min |
+| Startup Millionaire | startup | Yes | Not run |
+| The Resignation Letter | resign | Yes | Not run (round 2: mouse play from a Playtest setup) |
+| CEO's Favorite | ceo | Yes (Ms. Whitlock visits the meeting by chance, so this strategy can miss) | Not run |
+| The Eternal Intern | intern | Yes | Not run |
+
+Unit tests (26) check every ending rule, the new Healthy Boundaries and Circle Back cases, the villain case, and that each Playtest ending setup gives its ending. Unit tests prove the rules; the table above is what was actually played.
+
+Bot fixes along the way (test tool only): the per-chapter step limit never reset, so long days were cut off at Clock Out; lunch stops interrupted by a random event are now retried.
+
+### 3. Clock freeze investigation
+
+- **Cause found and fixed:** between chapters the screen fades for about 0.7 s. During the fade the clock and random events kept running, so an event could start, and the next chapter's opening (title card, intro and, for 2 PM, choosing the emergency) was then skipped. One earlier "good" run ended with no emergency recorded, which matches this. The clock and events now wait during the fade, and a chapter opening waits for any running scene instead of being dropped.
+- **Likely cause of the "frozen clock" reports:** most chapters stop the clock at their limit until you finish the task. On screen that looked like a freeze. The clock card now says "Waiting on you" when this happens.
+- **Watchdog:** once a second the game checks that the clock moves when it should. It logs to `window.__clockDiag` and the console, restarts the game loop if it stopped while the page is visible, clears an overlay counter left set with no screen open, and shows a hint if a scene holds the game with nothing on screen for 15 s.
+- **Phone emulation runs after the fix** (iPhone 13, taps only): 3 full days, one of them switching between portrait and landscape 7 times during play. All reached an ending; no watchdog reports, no console errors. Not tested on real phones.
+- HUD at 320 px (iPhone SE emulation) overlapped the clock and the stats; fixed. The "Use" prompt now stays on screen and below the HUD.
+
+### 4. Other checks
+
+- `tools/flows.cjs` at 1280 x 800: 16 of 16 checks pass (title screen, sound toggle saved, how to play, collection, save written, Continue shows name, time and chapter, continue restores the chapter, restart the day, ending screen, next-ending hint, ending recorded, save cleared, collection count, reset endings, count back to 0).
+- Title screen screenshots checked at 1280 x 800, iPhone 13 portrait and landscape.
+- Presentation: at 1440 x 900 the answer buttons were below the fold during the live talk. The slide now shrinks on short screens; all three answers visible at 1440 x 900.
+
+Not tested: real phones and tablets, Safari, Firefox, real players.
+
 ## Round 2: external playtest readiness (17 December 2026)
 
 Goal: an outside tester can open the public URL and finish the game with a normal keyboard or mouse, without developer tools.

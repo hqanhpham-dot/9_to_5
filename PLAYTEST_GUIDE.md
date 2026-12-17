@@ -36,7 +36,7 @@ You are a new Junior Associate at Paperclip & Partners. Survive one day from 8:3
 | 15:30 | Report | Present at the projector (mini-game 4) |
 | 16:55 | Clock Out | Talk to Derek, then clock out at the time clock in Reception |
 
-Four stats sit at the top right: Energy (yellow), Performance (blue), Reputation (red), Chaos (purple). Every change shows as a short pop up message. The day ends on one of 12 endings, decided by your stats and choices.
+Four stats sit at the top right: Energy (yellow), Performance (blue), Reputation (red), Chaos (purple), each with its number. Every change shows as a short pop up message and the number pulses. The day ends on one of 12 endings, decided by your stats and choices.
 
 ## People and objects
 
@@ -48,16 +48,36 @@ Four stats sit at the top right: Energy (yellow), Performance (blue), Reputation
 
 Each one opens with a short instruction card. Press Start (or Enter).
 
-1. **Outlook Breakfast (inbox):** put each email in Urgent, Delegate, Ignore or Suspicious. Click a bin, drag the email, or press 1 to 4. Some emails have a special button. 100 second timer; unsorted emails just count as missed.
+1. **Outlook Breakfast (inbox):** put each email in Urgent, Important, Normal or Spam / Suspicious. Click a bin, drag the email, or press 1 to 4. Some emails have a special button. 100 second timer; unsorted emails just count as missed.
 2. **Invoice Chaos:** compare each invoice with the purchase order and the "Already paid" list, then stamp it. Click a stamp or press 1 to 5.
 3. **Bank Reconciliation:** click a bank line, then the matching line in "Our books". Select a line with no partner and press Flag (or F).
 4. **Presentation Disaster:** pick 3 metrics, put the slides in order, then present. During the talk, answer questions with 1 to 3 or a click, and when the projector dies, press the "Wiggle the cable" button 5 times (or Space) or talk without slides.
 
+## The 12 endings (spoilers)
+
+Endings are checked in this order and the first match wins.
+
+| Ending | What gets you there |
+| --- | --- |
+| Startup Millionaire | Pick lottery number 13 at lunch, then tell Derek you are starting a company |
+| Finance Jail | 3 money mistakes: fake or wrong invoices approved, petty cash, a made-up number, signing the audit form unread |
+| The Resignation Letter | Tell Derek you quit at 5:00 |
+| Healthy Boundaries (secret) | Leave at five, never take on the extra "real quick" work, performance 60+, energy 45+, and at least 2 of: push back on Derek's request, keep your lunch break ("Not yet. It's still lunch." at your desk), decline the "Sync about the sync" invite, skip the surprise team-building to finish work |
+| CEO's Favorite | Impress Ms. Whitlock 3 times (for example "Paperclips?" in the meeting, sitting in Derek's chair at lunch after meeting her, a clear presentation) and reputation 50+ |
+| Corporate Villain | 3 mean moves (spread Rosa's rumor, blame Theo, blame Rosa, "Full thunderstorm", blame Theo for the yogurt) and chaos 35+ |
+| Circle Back Next Quarter (secret) | 4+ buzzwords in total, with at least 2 said out loud and at least 1 put into the presentation |
+| Professional Napper | 2 naps (couch or falling asleep) |
+| Corporate Machine | Stay late, after taking on the extra work or with low energy |
+| Employee of the Month | Performance 68+, reputation 58+, and no more than 1 mean move |
+| Fired on Monday | Performance under 35, reputation under 25, or chaos 85+ |
+| The Eternal Intern | None of the above |
+
 ## Restart and reset
 
 - **Restart the day:** Esc (or the Pause button), then "Restart the day", then confirm.
-- **Main menu:** Esc, then "Save and quit to menu". Your day is saved and "Continue your day" appears.
+- **Main menu:** Esc, then "Save and quit to menu". Your day is saved and the title screen shows "Continue" with your name, the time and the chapter.
 - **Play again after an ending:** Play the day again, on the ending screen.
+- **Reset the endings collection:** title screen, Settings, "Endings collection", press Reset and then confirm.
 - **Full reset:** clear this site's data in the browser, or use Playtest Mode below.
 
 ## Playtest Mode (for testers only)
@@ -78,6 +98,6 @@ Every Playtest action reloads the page to start cleanly, so expect a one second 
 - Tested in Chromium only (desktop sizes, plus phone emulation). Not tested in Safari or Firefox, or on real phones.
 - No music; short sound effects only. Sound starts after your first click or key press.
 - One save slot. Saving happens between scenes, not in the middle of a dialogue or mini-game.
-- Chapters with a time limit end by themselves when time runs out, with a small penalty. The clock does not move during story scenes, dialogue, mini-games or the pause menu.
+- Most chapters wait for you: when the clock reaches the chapter's limit it stops, and the clock card says "Waiting on you" until you finish the task. Lunch ends by itself at 2:00 PM, and an unsolved emergency ends by itself with a small penalty. The clock does not move during story scenes, dialogue, mini-games or the pause menu.
 - Click-to-walk follows a simple path and can bump into furniture; if you stop short, click again or use the keys.
 - English only.
