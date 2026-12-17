@@ -16,6 +16,7 @@ export class Hud {
   private timeEl: HTMLElement;
   private chapEl: HTMLElement;
   private clockCard: HTMLElement;
+  private vals: Partial<Record<StatKey, HTMLElement>> = {};
   private objective: HTMLElement;
   private objText: HTMLElement;
   private bars = {} as Record<StatKey, HTMLElement>;
@@ -40,7 +41,9 @@ export class Hud {
     for (const k of ['energy', 'performance', 'reputation', 'chaos'] as StatKey[]) {
       const bar = h('div', { class: `bar ${k}`, role: 'meter', 'aria-label': STAT_LABEL[k], 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i'));
       this.bars[k] = bar;
-      stats.append(h('div', { class: 'stat-ico', title: STAT_LABEL[k], html: ICONS[k] }), bar);
+      const val = h('span', { class: 'stat-val', 'aria-hidden': 'true' }, '');
+      this.vals[k] = val;
+      stats.append(h('div', { class: 'stat-ico', title: STAT_LABEL[k], html: ICONS[k] }), bar, val);
     }
     const tasksBtn = h('button', { class: 'icon-btn', type: 'button', title: 'Tasks (Tab)', 'aria-label': 'Tasks', html: ICONS.tasks });
     tasksBtn.addEventListener('click', () => this.onTasks());
@@ -75,13 +78,21 @@ export class Hud {
       bar.setAttribute('aria-valuenow', String(v));
       bar.title = `${STAT_LABEL[k]}: ${v}`;
       bar.classList.toggle('low', k === 'energy' && v <= 20);
+      const val = this.vals[k];
+      if (val && val.textContent !== String(v)) {
+        if (val.textContent) { val.classList.remove('bump'); void val.offsetWidth; val.classList.add('bump'); }
+        val.textContent = String(v);
+      }
     }
   }
 
   renderTime() {
     const m = this.state.minutes;
     this.timeEl.textContent = this.slowClock ? formatClock(m).replace(/:(\d\d)/, ':$1…') : formatClock(m);
-    this.chapEl.textContent = CHAPTER_LABEL[this.state.chapter] || '';
+    const ch = this.state.chapter;
+    const waiting = m >= this.state.timeCap && ch !== 'clockin' && ch !== 'meeting' && ch !== 'clockout' && ch !== 'lunch';
+    this.chapEl.textContent = waiting ? 'Waiting on you' : CHAPTER_LABEL[ch] || '';
+    this.clockCard.classList.toggle('waiting', waiting);
     const hh = this.clockCard.querySelector('#hand-h');
     const mm = this.clockCard.querySelector('#hand-m');
     const ha = ((m / 60) % 12) * 30;

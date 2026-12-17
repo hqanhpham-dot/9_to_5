@@ -46,19 +46,23 @@ export class App {
   private capNoticed = false;
   private unsubs: (() => void)[] = [];
   private playing = false;
+  /** True while fading between chapters: the clock and random events wait. */
+  private transitioning = false;
+  private watch = { lastMin: -1, movingFor: 0, lastBeat: 0, stallWarned: false, overlaySince: 0, busySince: 0, busyWarned: false, frame: -1, frameSince: 0 };
 
   constructor() {
     this.promptEl = h('button', { class: 'prompt hidden', type: 'button', title: 'Use (E)' }, h('span', { class: 'kbd' }, isTouch() ? 'Use' : 'E'), h('span', {}, ''));
     uiRoot().append(this.promptEl);
     this.promptEl.addEventListener('click', () => { (this.promptEl as HTMLButtonElement).blur(); this.scene?.tryInteract(); });
     settings.applyNow();
+    window.setInterval(() => this.watchdog(), 1000);
   }
 
   start() {
     const scene = new OfficeScene();
     this.scene = scene;
     scene.bridge = {
-      locked: () => this.busy > 0 || this.overlay > 0 || !this.playing,
+      locked: () => this.busy > 0 || this.overlay > 0 || !this.playing || this.transitioning,
       talking: () => this.dialogue.isOpen,
       label: (id) => (this.state ? INTERACTIONS[id]?.label(this.state) ?? null : null),
       interact: (id) => this.interact(id),
@@ -122,7 +126,7 @@ export class App {
     this.touch.show(false);
     for (;;) {
       const save = loadSave();
-      const choice = await Screens.mainMenu(!!save);
+      const choice = await Screens.mainMenu(save ? { chapter: save.chapter, minutes: save.minutes, playerName: save.playerName } : null);
       if (choice === 'continue' && save) return this.beginDay(save, false);
       if (choice === 'new') {
         const name = await Screens.nameScreen();
@@ -231,6 +235,8 @@ export class App {
       s.setTasks(def.tasks(s));
       s.data.chapterStarted = true;
       writeSave(s.data);
+      // Never drop a chapter's opening scene because something else is still running.
+      await this.whenFree();
       await this.run(async (c) => {
         await banner(def.time, def.title, def.sub);
         if (def.intro) await def.intro(c);
@@ -255,11 +261,73 @@ export class App {
     if (s.chapter === 'clockout') return this.finishDay();
     const next = nextChapter(s.chapter);
     if (!next) return this.finishDay();
-    await fadeThrough(async () => { s.setTime(next.start); });
+    this.transitioning = true;
+    try {
+      await fadeThrough(async () => { s.setTime(next.start); });
+    } finally { this.transitioning = false; }
     await this.enterChapter(next.id, true);
   }
 
   // ------------------------------------------------------------ scripts
+  private async whenFree(maxMs = 15000) {
+    const t0 = performance.now();
+    while (this.busy > 0 && performance.now() - t0 < maxMs) await new Promise((r) => window.setTimeout(r, 100));
+    if (this.busy > 0) this.diag('waited-for-script', { waitedMs: Math.round(performance.now() - t0) });
+  }
+
+  /** Records a reliability problem for QA: window.__clockDiag keeps the last 50. */
+  private diag(kind: string, extra: Record<string, unknown> = {}) {
+    const s = this.state;
+    const entry = {
+      at: new Date().toISOString(), kind, chapter: s?.chapter, minutes: s?.minutes, cap: s?.timeCap,
+      busy: this.busy, overlay: this.overlay, playing: this.playing, transitioning: this.transitioning,
+      dialogue: this.dialogue.isOpen, hidden: document.hidden, frame: this.game?.loop.frame,
+      view: `${window.innerWidth}x${window.innerHeight}`, ...extra,
+    };
+    const w = window as unknown as { __clockDiag?: unknown[] };
+    (w.__clockDiag ??= []).push(entry);
+    if (w.__clockDiag.length > 50) w.__clockDiag.shift();
+    console.warn('[watchdog]', kind, JSON.stringify(entry));
+  }
+
+  /**
+   * Once a second: checks that the clock moves whenever it should, and repairs the two
+   * states that can stop it without anything on screen (a stuck overlay counter and a
+   * stopped game loop). Anything else is logged for QA.
+   */
+  private watchdog() {
+    const w = this.watch;
+    const s = this.state;
+    const now = performance.now();
+    const dt = w.lastBeat ? now - w.lastBeat : 0;
+    w.lastBeat = now;
+    if (!s || !this.playing || document.hidden) { w.movingFor = 0; w.busySince = 0; w.overlaySince = 0; w.frameSince = 0; return; }
+    // 1. Game loop stopped while the page is visible (seen on some mobile browsers after a tab or orientation switch).
+    const frame = this.game?.loop.frame ?? 0;
+    if (frame !== w.frame) { w.frame = frame; w.frameSince = now; }
+    else if (now - w.frameSince > 2500) { this.diag('loop-stopped'); w.frameSince = now; this.game?.loop.wake(); }
+    // 2. Overlay counter says a screen is open, but none is.
+    if (this.overlay > 0 && !document.querySelector('#ui .screen')) {
+      if (!w.overlaySince) w.overlaySince = now;
+      else if (now - w.overlaySince > 3000) { this.diag('overlay-without-screen'); this.overlay = 0; w.overlaySince = 0; }
+    } else w.overlaySince = 0;
+    // 3. A script holds the game with nothing on screen for a long time.
+    const visible = this.dialogue.isOpen || !!document.querySelector('#ui .mg, #ui .banner, #ui .screen, .fade.on');
+    if (this.busy > 0 && !visible) {
+      if (!w.busySince) w.busySince = now;
+      else if (now - w.busySince > 15000 && !w.busyWarned) { w.busyWarned = true; this.diag('script-no-ui-15s'); this.hud?.toast('Something seems stuck. If nothing happens, open Pause and restart the day.', 'bad'); }
+    } else { w.busySince = 0; w.busyWarned = false; }
+    // 4. The clock should be moving but is not.
+    const paced = s.chapter === 'clockin' || s.chapter === 'meeting' || s.chapter === 'clockout';
+    const shouldMove = !this.busy && !this.overlay && !this.transitioning && !paced && s.minutes < s.timeCap;
+    if (s.minutes !== w.lastMin) { w.lastMin = s.minutes; w.movingFor = 0; w.stallWarned = false; }
+    else if (shouldMove) {
+      w.movingFor += dt;
+      const scale = (window as unknown as { __timeScale?: number }).__timeScale ?? 1;
+      if (w.movingFor > (MS_PER_GAME_MINUTE / scale) * 3 + 1500 && !w.stallWarned) { w.stallWarned = true; this.diag('clock-stalled', { stalledMs: Math.round(w.movingFor), acc: Math.round(this.acc) }); }
+    } else w.movingFor = 0;
+  }
+
   async run(script: (c: Ctx) => Promise<void>) {
     if (!this.state || this.busy) return;
     this.busy++;
@@ -297,7 +365,7 @@ export class App {
 
   private interact(id: string) {
     const it = INTERACTIONS[id];
-    if (!it || !this.state || this.busy || this.overlay) return;
+    if (!it || !this.state || this.busy || this.overlay || this.transitioning) return;
     void this.run((c) => it.run(c));
   }
 
@@ -312,7 +380,7 @@ export class App {
   // ------------------------------------------------------------ time & chaos
   private tick(dt: number) {
     const s = this.state;
-    if (!s || this.busy || this.overlay || !this.playing) return;
+    if (!s || this.busy || this.overlay || !this.playing || this.transitioning) return;
     if (s.chapter === 'clockin' || s.chapter === 'meeting' || s.chapter === 'clockout') {
       // Story-paced chapters: time only moves through actions.
       return;

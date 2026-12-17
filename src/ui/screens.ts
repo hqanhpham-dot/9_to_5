@@ -8,6 +8,8 @@ import { clearChildren, h, isTouch, uiRoot } from './dom';
 import { endingSvg } from './endingArt';
 import { ICONS } from './icons';
 import { settings } from './settingsStore';
+import { portraitEl } from './portraits';
+import { CAST, COMPANY } from '../data/cast';
 
 function screen(cls: string, ...children: (Node | null)[]) {
   const el = h('div', { class: `screen ${cls}` }, ...children);
@@ -26,28 +28,52 @@ function enterTo(btn: HTMLButtonElement, el: HTMLElement) {
 
 export type MenuChoice = 'continue' | 'new' | 'endings' | 'settings' | 'howto';
 
-export function mainMenu(canContinue: boolean): Promise<MenuChoice> {
+export interface MenuSave { chapter: string; minutes: number; playerName: string }
+
+const CHAPTER_NAME: Record<string, string> = {
+  clockin: 'Clock In', inbox: 'Inbox Chaos', finance: 'Finance Chaos', meeting: 'Meeting Madness',
+  lunch: 'Lunch Break', emergency: 'Emergency Request', report: 'Management Report', clockout: 'Clock Out',
+};
+
+/** The title screen: what the game is, how long it takes, and a way in. */
+export function mainMenu(save: MenuSave | null): Promise<MenuChoice> {
   return new Promise((res) => {
     const found = Object.keys(loadEndings()).length;
     const pick = (c: MenuChoice) => { sfx.unlock(); sfx.play('click'); el.remove(); res(c); };
-    const btn = (label: string, c: MenuChoice, cls = '') => {
+    const btn = (label: string | Node, c: MenuChoice, cls = '') => {
       const b = h('button', { class: `btn ${cls}`, type: 'button' }, label);
       b.addEventListener('click', () => pick(c));
       return b;
     };
-    const first = canContinue ? btn('Continue your day', 'continue', 'primary') : btn('Start your first day', 'new', 'primary');
+    const first = save
+      ? btn(h('span', {}, 'Continue', h('small', {}, `${save.playerName}, ${formatClockShort(save.minutes)}, ${CHAPTER_NAME[save.chapter] ?? ''}`)), 'continue', 'primary big')
+      : btn('Play', 'new', 'primary big');
+    const sound = h('button', { class: 'btn small sound-toggle', type: 'button', 'aria-pressed': String(settings.get().sound) }, '');
+    const paintSound = () => { const on = settings.get().sound; sound.textContent = on ? 'Sound: on' : 'Sound: off'; sound.setAttribute('aria-pressed', String(on)); };
+    paintSound();
+    sound.addEventListener('click', () => { settings.set({ sound: !settings.get().sound }); sfx.unlock(); paintSound(); sfx.play('click'); });
+    const cast = h('div', { class: 'cast-row', 'aria-label': 'Your coworkers' },
+      (['sunny', 'derek', 'mei', 'theo', 'rosa', 'whitlock'] as const).map((id) => h('div', { class: 'cast-chip', title: `${CAST[id].name}, ${CAST[id].role}` }, portraitEl(id), h('span', {}, id === 'whitlock' ? 'Whitlock' : CAST[id].name))));
     const el = screen('menu',
-      h('div', { class: 'logo' }, h('div', { class: 't1' }, '9 to 5'), h('div', { class: 't2' }, 'Office Survival')),
-      h('div', { class: 'tagline' }, 'A chaotic little office. One very long day. A questionable career.'),
-      h('div', { class: 'buttons' },
-        first,
-        canContinue ? btn('New day (start over)', 'new') : null,
-        btn(`Endings found: ${found} of ${ENDINGS.length}`, 'endings'),
-        btn('How to play', 'howto'),
-        btn('Settings', 'settings')),
-      h('div', { class: 'foot' }, 'About 15 minutes. Play with keyboard or mouse. Works with touch.'));
+      h('div', { class: 'title-card card' },
+        h('div', { class: 'clip', 'aria-hidden': 'true' }),
+        h('div', { class: 'title-top' }, h('span', { class: 'badge-co' }, COMPANY), sound),
+        h('div', { class: 'logo' }, h('div', { class: 't1' }, '9 to 5'), h('div', { class: 't2' }, 'Office Survival')),
+        h('p', { class: 'pitch' }, 'Your first day at the office. The printer has opinions. So does Derek.'),
+        h('div', { class: 'chips' }, h('span', { class: 'chip' }, '12 endings'), h('span', { class: 'chip' }, 'About 15 minutes'), h('span', { class: 'chip' }, 'Keyboard, mouse or touch')),
+        cast,
+        h('div', { class: 'buttons' },
+          first,
+          save ? btn('New day (start over)', 'new') : null,
+          h('div', { class: 'btn-row' }, btn('How to play', 'howto'), btn(`Endings ${found} of ${ENDINGS.length}`, 'endings')),
+          btn('Settings', 'settings', 'small ghost'))));
     first.focus();
   });
+}
+
+function formatClockShort(m: number) {
+  const hh = Math.floor(m / 60), mm = m % 60;
+  return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh >= 12 ? 'PM' : 'AM'}`;
 }
 
 export function nameScreen(): Promise<string> {
@@ -231,6 +257,7 @@ export function endingScreen(state: GameState, e: EndingDef, isNew: boolean): Pr
       h('div', { class: 'scene', html: endingSvg(e.id) }),
       h('p', { style: 'font-size:17px;line-height:1.5;font-weight:700' }, e.text(state)),
       h('div', { class: 'why' }, h('b', {}, 'How you got here'), h('ul', {}, e.why(state).map((w) => h('li', {}, w)))),
+      nextTry(e.id),
       h('p', { class: 'share-text hidden', style: 'user-select:text;-webkit-user-select:text;font-size:14px' }, shareText),
       h('div', { class: 'endbtns' }, replay, coll, share, menu)));
     sfx.play(e.id === 'fired_monday' || e.id === 'finance_jail' ? 'bad' : 'fanfare');
@@ -239,6 +266,15 @@ export function endingScreen(state: GameState, e: EndingDef, isNew: boolean): Pr
     coll.addEventListener('click', async () => { el.classList.add('hidden'); await collectionScreen(e.id); el.classList.remove('hidden'); });
     replay.focus();
   });
+}
+
+/** One locked ending's hint, so the player has a reason to try a different day. */
+function nextTry(current: EndingId): HTMLElement | string {
+  const got = loadEndings();
+  const locked = ENDINGS.filter((x) => !got[x.id] && x.id !== current);
+  if (!locked.length) return h('p', { class: 'next-try' }, h('b', {}, 'All 12 endings found. '), 'Derek would like to schedule a meeting about it.');
+  const pick = locked[Math.floor(Math.random() * locked.length)];
+  return h('p', { class: 'next-try' }, h('b', {}, `${locked.length} still locked. Next time, try: `), pick.hint);
 }
 
 export function collectionScreen(highlight?: EndingId): Promise<void> {

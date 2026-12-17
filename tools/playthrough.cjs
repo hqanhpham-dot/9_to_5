@@ -10,7 +10,7 @@ const fs = require('fs');
 const strategy = process.argv[2] || 'good';
 const url = process.argv[3] || 'http://127.0.0.1:5173/';
 const W = +(process.argv[4] || 1280), H = +(process.argv[5] || 800);
-const out = `shots/${strategy}${process.env.MOVE ? '-' + process.env.MOVE : ''}${process.argv[4] ? '-' + process.argv[4] : ''}`;
+const out = `shots/${strategy}${process.env.MOVE ? '-' + process.env.MOVE : ''}${process.argv[4] ? '-' + process.argv[4] : ''}${process.env.TAG ? '-' + process.env.TAG : ''}`;
 fs.mkdirSync(out, { recursive: true });
 
 const INBOX = { 'URGENT: Lunch location changed!!': 3, '(no subject)': 1, 'RE: RE: RE: RE: Thanks': 3, 'Your password expires in 5 minutes!!!': 4, 'Need the March approval by 10 AM': 1, 'Mandatory 3-hour quick sync': 2, 'FREE coffee voucher, click here!': 4, 'Quick question': 2, 'Invoice attached': 4, 'Contract signed, countersign by noon': 1, 'Newsletter: Meet our new printer!': 3, 'Q3 strategy deck (draft 9)': 2 };
@@ -82,7 +82,7 @@ const PREFS = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, [v.prefs]
   await page.reload();
   await page.waitForTimeout(1500);
   const tap = async (sel) => { const el = page.locator(sel).first(); try { if (strategy === 'mobile') await el.tap(); else await el.click(); } catch (e) { log.push('  tap failed: ' + sel); } };
-  await tap('text=Start your first day');
+  await tap('.menu .btn.primary');
   await page.fill('#pname', 'Nhim');
   await tap('text=Clock in');
   // MOVE=teleport (fast, default) | keys (arrow keys only) | mouse (clicks only). TIME=clock multiplier.
@@ -136,6 +136,13 @@ const PREFS = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, [v.prefs]
       log.push(`-- chapter ${st.chapter} at ${st.minutes} stats ${JSON.stringify(st.stats)} t=${((Date.now() - t0) / 1000).toFixed(0)}s`);
       await page.waitForTimeout(700);
       await page.screenshot({ path: `${out}/ch-${st.chapter}.png` });
+    }
+    if (process.env.ROTATE && steps % 40 === 0) {
+      // Flip between portrait and landscape mid-play (device emulation), like turning a phone.
+      const vp = page.viewportSize();
+      await page.setViewportSize({ width: vp.height, height: vp.width });
+      log.push(`  rotate to ${vp.height}x${vp.width} at ${st.chapter} ${st.minutes}`);
+      await page.waitForTimeout(400);
     }
     const sig = JSON.stringify([st.chapter, st.minutes, st.dialogue, st.choices, st.mg, st.screen, st.task]);
     if (sig === lastSig) stuck++; else stuck = 0;
@@ -385,6 +392,8 @@ const PREFS = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, [v.prefs]
     }
     await page.waitForTimeout(300);
   }
+  const wd = await page.evaluate(() => window.__clockDiag || []).catch(() => []);
+  log.push('WATCHDOG: ' + (wd.length ? JSON.stringify(wd) : 'none'));
   log.push(`steps ${steps}, time ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   log.push('ERRORS: ' + (errors.length ? errors.join(' | ') : 'none'));
   fs.writeFileSync(`${out}/log.txt`, log.join('\n'));
