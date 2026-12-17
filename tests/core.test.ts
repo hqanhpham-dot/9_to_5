@@ -187,3 +187,20 @@ describe('content wiring', () => {
     expect(r[r.length - 1]).toEqual({ x: 948, y: 772 });
   });
 });
+
+import { BASE_STATS, CLOCKOUT_FLAGS, ENDING_PRESETS } from '../src/data/playtestPresets';
+describe('playtest ending presets', () => {
+  it('cover all 12 endings', () => {
+    expect(new Set(ENDING_PRESETS.map((p) => p.id))).toEqual(new Set(ENDINGS.map((e) => e.id)));
+  });
+  it('each preset plus its final answer gives that ending', () => {
+    for (const p of ENDING_PRESETS) {
+      const s = fresh();
+      Object.assign(s.data.stats, BASE_STATS, p.stats, p.outcomeStats ?? {});
+      Object.assign(s.data.flags, CLOCKOUT_FLAGS, p.flags, p.outcome);
+      // Leaving at five with low performance costs 2 reputation; include it.
+      if (p.outcome.leftOnTime && s.data.stats.performance < 55) s.data.stats.reputation -= 2;
+      expect(evaluateEnding(s).id, p.id).toBe(p.id);
+    }
+  });
+});

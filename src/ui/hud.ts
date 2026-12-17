@@ -26,6 +26,7 @@ export class Hud {
   private unsub: (() => void)[] = [];
   private slowClock = false;
   onTasks: () => void = () => undefined;
+  onObjective: () => void = () => this.onTasks();
   onPause: () => void = () => undefined;
 
   constructor(private state: GameState) {
@@ -33,8 +34,8 @@ export class Hud {
     this.chapEl = h('div', { class: 'chap' });
     this.clockCard = h('div', { class: 'hud-clock card', 'aria-label': 'Time' }, h('div', { class: 'face', html: ICONS.clock }), h('div', {}, this.timeEl, this.chapEl));
     this.objText = h('span', { class: 'txt' });
-    this.objective = h('button', { class: 'hud-objective card', type: 'button', title: 'Open task list (Tab)' }, h('span', { class: 'dot' }), this.objText);
-    this.objective.addEventListener('click', () => this.onTasks());
+    this.objective = h('button', { class: 'hud-objective card', type: 'button', title: 'Walk to your current objective' }, h('span', { class: 'dot' }), this.objText);
+    this.objective.addEventListener('click', () => { this.objective.blur(); this.onObjective(); });
     const stats = h('div', { class: 'hud-stats card', role: 'group', 'aria-label': 'Stats' });
     for (const k of ['energy', 'performance', 'reputation', 'chaos'] as StatKey[]) {
       const bar = h('div', { class: `bar ${k}`, role: 'meter', 'aria-label': STAT_LABEL[k], 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i'));

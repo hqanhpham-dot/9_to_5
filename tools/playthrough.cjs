@@ -10,7 +10,7 @@ const fs = require('fs');
 const strategy = process.argv[2] || 'good';
 const url = process.argv[3] || 'http://127.0.0.1:5173/';
 const W = +(process.argv[4] || 1280), H = +(process.argv[5] || 800);
-const out = `shots/${strategy}`;
+const out = `shots/${strategy}${process.env.MOVE ? '-' + process.env.MOVE : ''}${process.argv[4] ? '-' + process.argv[4] : ''}`;
 fs.mkdirSync(out, { recursive: true });
 
 const INBOX = { 'URGENT: Lunch location changed!!': 3, '(no subject)': 1, 'RE: RE: RE: RE: Thanks': 3, 'Your password expires in 5 minutes!!!': 4, 'Need the March approval by 10 AM': 1, 'Mandatory 3-hour quick sync': 2, 'FREE coffee voucher, click here!': 4, 'Quick question': 2, 'Invoice attached': 4, 'Contract signed, countersign by noon': 1, 'Newsletter: Meet our new printer!': 3, 'Q3 strategy deck (draft 9)': 2 };
@@ -49,7 +49,11 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
   await tap('text=Start your first day');
   await page.fill('#pname', 'Nhim');
   await tap('text=Clock in');
-  await page.evaluate(() => { window.__timeScale = 12; });
+  // MOVE=teleport (fast, default) | keys (arrow keys only) | mouse (clicks only). TIME=clock multiplier.
+  const MOVE = process.env.MOVE || 'teleport';
+  const CLICKY = strategy === 'mobile' || MOVE === 'mouse';
+  const TIME = +(process.env.TIME || (MOVE === 'teleport' ? 12 : 1));
+  await page.evaluate((t) => { window.__timeScale = t; }, TIME);
 
   const shotAt = new Set();
   let lastChapter = '';
@@ -104,7 +108,7 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
       log.push('DIAG1 ' + JSON.stringify(await diag())); await page.waitForTimeout(1500); log.push('DIAG2 ' + JSON.stringify(await diag()));
       break; }
     chapterSteps = st.chapter === lastChapter ? chapterSteps + 1 : 0;
-    if (chapterSteps > 500) { log.push('STUCK IN CHAPTER: ' + sig); await page.screenshot({ path: `${out}/stuck.png` }); break; }
+    if (chapterSteps > (MOVE === 'teleport' ? 500 : 3000)) { log.push('STUCK IN CHAPTER: ' + sig); await page.screenshot({ path: `${out}/stuck.png` }); break; }
 
     if (st.screen === 'summary') {
       await page.screenshot({ path: `${out}/summary.png` });
@@ -148,7 +152,7 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
           let k = INBOX[subj] || 3;
           if (strategy === 'lazy') k = 3;
           if (strategy === 'chaos' && Math.random() < 0.4) k = 1 + Math.floor(Math.random() * 4);
-          if (strategy === 'mobile') { await tap(`.bin:nth-child(${k})`); } else await page.keyboard.press(String(k));
+          if (CLICKY) { await tap(`.bin:nth-child(${k})`); } else await page.keyboard.press(String(k));
         }
         await page.waitForTimeout(250);
         continue;
@@ -158,7 +162,7 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
         const t = await page.evaluate(() => { const d = document.querySelector('.doc[data-kind="inv"] h4'); return d ? d.firstChild.textContent : null; });
         let k = INVOICE[t] || 1;
         if (strategy === 'chaos' || strategy === 'lazy') k = 1;
-        if (strategy === 'mobile') await tap(`.stamps .stamp:nth-of-type(${k})`); else await page.keyboard.press(String(k));
+        if (CLICKY) await tap(`.stamps .stamp:nth-of-type(${k})`); else await page.keyboard.press(String(k));
         await page.waitForTimeout(2300);
         continue;
       }
@@ -224,9 +228,9 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
         let idx = st.choices.findIndex((t) => pref.test(t));
         if (idx < 0) idx = 0;
         log.push(`  [${st.chapter} ${st.minutes}] choose "${st.choices[idx].slice(1, 70)}"`);
-        if (strategy === 'mobile') await tap(`.choices .choice >> nth=${idx}`); else await page.keyboard.press(String(idx + 1));
+        if (CLICKY) await tap(`.choices .choice >> nth=${idx}`); else await page.keyboard.press(String(idx + 1));
       } else {
-        if (strategy === 'mobile') await page.locator('.dialogue').first().tap({ position: { x: 24, y: 18 } }).catch(() => log.push('  tap failed: dialogue corner')); else await page.keyboard.press('e');
+        if (CLICKY) await (strategy === 'mobile' ? page.locator('.dialogue').first().tap({ position: { x: 24, y: 18 } }) : page.locator('.dialogue').first().click({ position: { x: 24, y: 18 } })).catch(() => log.push('  tap failed: dialogue corner')); else await page.keyboard.press('e');
       }
       await page.waitForTimeout(140);
       continue;
@@ -244,7 +248,63 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
     }
     if (!target) { await page.waitForTimeout(300); continue; }
     let ok = false, label = null;
-    for (let attempt = 0; attempt < 4 && !label; attempt++) {
+    const promptNow = () => page.evaluate(() => document.querySelector('.prompt:not(.hidden)')?.textContent || null);
+    const interrupted = () => page.evaluate(() => window.__app.dialogue.isOpen || window.__app.busy > 0 || !!document.querySelector('.mg, .screen'));
+    const pos = () => page.evaluate(() => [window.__app.scene.player.x, window.__app.scene.player.y]);
+    if (MOVE === 'keys') {
+      const pts = await page.evaluate((t) => window.__app.scene.pathTo(t), target);
+      ok = !!pts;
+      for (const p of pts || []) {
+        let best = 1e9, still = 0;
+        for (let k = 0; k < 120; k++) {
+          if (await interrupted()) break;
+          const [x, y] = await pos();
+          const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy);
+          if (d < 10) break;
+          if (d < best - 2) { best = d; still = 0; } else if (++still > 12) break;
+          const keys = [];
+          if (dx > 5) keys.push('ArrowRight'); else if (dx < -5) keys.push('ArrowLeft');
+          if (dy > 5) keys.push('ArrowDown'); else if (dy < -5) keys.push('ArrowUp');
+          for (const kk of keys) await page.keyboard.down(kk);
+          await page.waitForTimeout(Math.min(160, Math.max(40, d * 2)));
+          for (const kk of keys) await page.keyboard.up(kk);
+        }
+        if (await interrupted()) break;
+      }
+      steps += 1;
+      label = await promptNow();
+    } else if (MOVE === 'mouse') {
+      ok = true;
+      for (let k = 0; k < 12; k++) {
+        if (await interrupted()) break;
+        // Is the target on screen? Click it (walks up and uses it). Otherwise click the floor along the way.
+        const info = await page.evaluate((t) => {
+          const a = window.__app, sc = a.scene, cam = sc.cameras.main, tp = sc.targetPos(t);
+          if (!tp) return null;
+          const toScreen = (x, y) => ({ x: (x - cam.worldView.x) * cam.zoom, y: (y - cam.worldView.y) * cam.zoom });
+          const r = tp.rect, c = toScreen(r.x + r.w / 2, r.y + r.h / 2 - 8);
+          const inView = (q) => q.x > 20 && q.y > 130 && q.x < innerWidth - 20 && q.y < innerHeight - 60;
+          if (inView(c)) return { click: c, onTarget: true, isObjective: a.state.currentTask && a.state.currentTask.target === t };
+          const pts = sc.pathTo(t) || [];
+          let far = null;
+          for (const p of pts) { const q = toScreen(p.x, p.y); if (inView(q)) far = q; else if (far) break; }
+          return { click: far, onTarget: false, isObjective: a.state.currentTask && a.state.currentTask.target === t };
+        }, target);
+        if (!info) { ok = false; break; }
+        if (info.isObjective && !info.onTarget) {
+          await tap('.hud-objective');
+        } else if (info.click) {
+          await page.mouse.click(info.click.x, info.click.y);
+        } else { await tap('.hud-objective'); }
+        for (let w = 0; w < 30; w++) { await page.waitForTimeout(250); if (await interrupted()) break; const mv = await page.evaluate(() => !!window.__app.scene.auto); if (!mv) break; }
+        if (info.onTarget || await interrupted()) break;
+      }
+      steps += 1;
+      label = 'mouse';
+      if (!(await interrupted())) { label = await promptNow(); if (label) await page.mouse.click(...(await page.evaluate(() => { const r = document.querySelector('.prompt').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }))); }
+      await page.waitForTimeout(300);
+      continue;
+    } else for (let attempt = 0; attempt < 4 && !label; attempt++) {
       ok = await page.evaluate(([t, k]) => {
         const a = window.__app;
         const tp = a.scene.targetPos(t);
@@ -262,11 +322,11 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
       }, [target, attempt]);
       if (!ok) break;
       await page.waitForTimeout(250);
-      label = await page.evaluate(() => document.querySelector('.prompt:not(.hidden)')?.textContent || null);
+      label = await promptNow();
     }
     if (!ok) { log.push('no target pos ' + target); await page.waitForTimeout(300); continue; }
     if (!label) { log.push(`  no prompt near ${target}`); }
-    if (strategy === 'mobile') await tap('.act-btn'); else await page.keyboard.press('e');
+    if (CLICKY) await tap('.act-btn'); else await page.keyboard.press('e');
     await page.waitForTimeout(300);
   }
   log.push(`steps ${steps}, time ${((Date.now() - t0) / 1000).toFixed(0)}s`);

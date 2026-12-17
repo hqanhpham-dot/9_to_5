@@ -8,6 +8,7 @@ import { Actor } from '../entities/Actor';
 import { buildWorld, type BuiltWorld } from '../world/build';
 import { NPC_HOMES, roomAt, SPOTS, WORLD_H, WORLD_W, type NpcPlan, type Rect } from '../world/map';
 import { setPortraitSource } from '../../ui/portraits';
+import { route } from '../world/route';
 import type { TouchControls } from '../../ui/touch';
 
 export interface SceneBridge {
@@ -20,6 +21,7 @@ export interface SceneBridge {
   marker(): string | null;
   speed(): number;
   promptEl: HTMLElement;
+  feedback(text: string): void;
   touch: TouchControls;
 }
 
@@ -55,6 +57,8 @@ export class OfficeScene extends Phaser.Scene {
     this.player.sprite.setCollideWorldBounds(true);
     this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
     this.physics.add.collider(this.player.sprite, this.world.walls);
+    // Mouse: click the floor to walk there, click a person or object to walk up and use it.
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.button === 0) this.onWorldClick(p.worldX, p.worldY); });
 
     for (const id of NPC_IDS) {
       const home = NPC_HOMES[id];
@@ -140,6 +144,8 @@ export class OfficeScene extends Phaser.Scene {
     }
     const o = this.world.objects.get(id);
     if (!o) return null;
+    // The projector sits on the meeting table: let people use it from the front edge of the table.
+    if (id === 'projector') return { x: o.rect.x + o.rect.w / 2, y: o.rect.y - 4, rect: { x: o.rect.x - 12, y: o.rect.y, w: o.rect.w + 24, h: 96 } };
     return { x: o.rect.x + o.rect.w / 2, y: o.rect.y - 4, rect: o.rect };
   }
 
@@ -155,6 +161,111 @@ export class OfficeScene extends Phaser.Scene {
     return Math.hypot(dx, dy);
   }
 
+  // ---------------- mouse walking ----------------
+  private auto: { pts: { x: number; y: number }[]; i: number; target: string | null; best: number; stuck: number } | null = null;
+  private lastNothing = 0;
+
+  private clickedTarget(wx: number, wy: number): string | null {
+    let best: string | null = null;
+    let bd = Infinity;
+    for (const id of this.allTargets()) {
+      if (!this.bridge.label(id)) continue;
+      const tp = this.targetPos(id);
+      if (!tp) continue;
+      const r = tp.rect;
+      const top = id.startsWith('npc:') ? 56 : 48;
+      const box = { x: r.x - 8, y: r.y - top, w: r.w + 16, h: r.h + top + 8 };
+      if (wx < box.x || wx > box.x + box.w || wy < box.y || wy > box.y + box.h) continue;
+      const d = Math.hypot(wx - (r.x + r.w / 2), wy - (r.y + r.h / 2));
+      if (d < bd) { bd = d; best = id; }
+    }
+    return best;
+  }
+
+  /** A free spot to stand at when using a target: below it if possible, else beside or above, nearest to the player. */
+  approachPoint(target: string): { x: number; y: number } | null {
+    const tp = this.targetPos(target);
+    if (!tp) return null;
+    const r = tp.rect;
+    const body = this.player.sprite.body as Phaser.Physics.Arcade.Body;
+    const ox = body.x - this.player.x, oy = body.y - this.player.y;
+    const free = (x: number, y: number) => this.physics.overlapRect(x + ox, y + oy, body.width, body.height, false, true).length === 0;
+    const below = target.startsWith('npc:') ? 14 : 18;
+    const cands: { x: number; y: number }[] = [];
+    for (const f of [0.5, 0.25, 0.75, 0, 1]) cands.push({ x: r.x + r.w * f, y: r.y + r.h + below });
+    for (const f of [0.5, 0.25, 0.75]) cands.push({ x: r.x + r.w * f, y: r.y + r.h + below + 14 });
+    for (const f of [0.8, 0.5, 0.2]) { cands.push({ x: r.x - 20, y: r.y + r.h * f }); cands.push({ x: r.x + r.w + 20, y: r.y + r.h * f }); }
+    for (const f of [0.5, 0.25, 0.75]) cands.push({ x: r.x + r.w * f, y: r.y - 14 });
+    const ok = cands.filter((c) => c.x > 8 && c.y > 8 && c.x < WORLD_W - 8 && c.y < WORLD_H - 8 && free(c.x, c.y));
+    if (!ok.length) return { x: r.x + r.w / 2, y: r.y + r.h + below };
+    // Prefer below the thing; among equals, the one closest to the player.
+    const score = (c: { x: number; y: number }) => (cands.indexOf(c) < 8 ? 0 : 120) + Math.hypot(c.x - this.player.x, c.y - this.player.y) * 0.25;
+    return ok.reduce((a, c) => (score(c) < score(a) ? c : a), ok[0]);
+  }
+
+  /** Route to the spot in front of a target (used by the QA bot to steer with real key presses). */
+  pathTo(target: string): { x: number; y: number }[] | null {
+    const g = this.approachPoint(target);
+    return g ? route(this.player.x, this.player.y, g.x, g.y) : null;
+  }
+
+  /** Walk up to an interactable thing or person and use it. Returns false if it can't be found. */
+  walkToAndUse(target: string): boolean {
+    if (this.attract || this.bridge.locked()) return false;
+    const tp = this.targetPos(target);
+    if (!tp) return false;
+    if (this.distToRect(this.player.x, this.player.y, tp.rect) < RANGE) { this.useTarget(target); return true; }
+    const g = this.approachPoint(target)!;
+    this.auto = { pts: route(this.player.x, this.player.y, g.x, g.y), i: 0, target, best: Infinity, stuck: 0 };
+    return true;
+  }
+
+  private onWorldClick(wx: number, wy: number) {
+    if (this.attract || this.bridge.locked()) return;
+    const target = this.clickedTarget(wx, wy);
+    if (target) {
+      const tp = this.targetPos(target)!;
+      if (this.distToRect(this.player.x, this.player.y, tp.rect) < RANGE) { this.useTarget(target); return; }
+      const g = this.approachPoint(target)!;
+      this.auto = { pts: route(this.player.x, this.player.y, g.x, g.y), i: 0, target, best: Infinity, stuck: 0 };
+    } else {
+      this.auto = { pts: route(this.player.x, this.player.y, wx, wy), i: 0, target: null, best: Infinity, stuck: 0 };
+    }
+  }
+
+  /** Steer along the click path. Returns the velocity to use, or null when not auto-walking. */
+  private steerAuto(dt: number): { vx: number; vy: number } | null {
+    const a = this.auto;
+    if (!a) return null;
+    if (a.target) {
+      const tp = this.targetPos(a.target);
+      if (!tp || !this.bridge.label(a.target)) { this.auto = null; return null; }
+      if (this.distToRect(this.player.x, this.player.y, tp.rect) < RANGE - 6) {
+        this.auto = null;
+        this.useTarget(a.target);
+        return { vx: 0, vy: 0 };
+      }
+    }
+    const p = a.pts[a.i];
+    if (!p) {
+      this.auto = null;
+      if (a.target) this.bridge.feedback('Can\'t quite reach that from here. Try walking a bit closer.');
+      return null;
+    }
+    const dx = p.x - this.player.x;
+    const dy = p.y - this.player.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 8) { a.i++; a.best = Infinity; a.stuck = 0; return this.steerAuto(dt); }
+    if (d < a.best - 1) { a.best = d; a.stuck = 0; } else a.stuck += dt;
+    if (a.stuck > 600) { a.i++; a.best = Infinity; a.stuck = 0; return this.steerAuto(dt); }
+    return { vx: dx / d, vy: dy / d };
+  }
+
+  private useTarget(id: string) {
+    this.focusId = id;
+    this.tryInteract();
+  }
+
   /** Press the interact button. */
   tryInteract() {
     if (this.attract || this.bridge.locked()) return;
@@ -168,6 +279,9 @@ export class OfficeScene extends Phaser.Scene {
       this.player.sprite.setVelocity(0, 0);
       this.player.animate(0, 0);
       this.bridge.interact(id);
+    } else if (this.time.now - this.lastNothing > 1500) {
+      this.lastNothing = this.time.now;
+      this.bridge.feedback('Nothing to use here. Walk up to someone or something until a prompt appears.');
     }
   }
 
@@ -215,6 +329,7 @@ export class OfficeScene extends Phaser.Scene {
 
     const body = this.player.sprite.body as Phaser.Physics.Arcade.Body;
     if (locked) {
+      this.auto = null;
       body.setVelocity(0, 0);
       if (!this.player.posing) this.player.animate(0, 0);
       this.player.syncDepth();
@@ -229,6 +344,8 @@ export class OfficeScene extends Phaser.Scene {
     let vy = (k.W.isDown || k.UP.isDown ? -1 : 0) + (k.S.isDown || k.DOWN.isDown ? 1 : 0);
     const t = this.bridge.touch;
     if (t.vx || t.vy) { vx = t.vx; vy = t.vy; }
+    if (vx || vy) this.auto = null;
+    else { const st = this.steerAuto(dt); if (st) { vx = st.vx; vy = st.vy; } }
     const len = Math.hypot(vx, vy);
     if (len > 1) { vx /= len; vy /= len; }
     const speed = 190 * this.bridge.speed();

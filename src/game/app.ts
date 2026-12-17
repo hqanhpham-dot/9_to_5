@@ -12,6 +12,7 @@ import { banner, fadeThrough, Hud } from '../ui/hud';
 import * as Screens from '../ui/screens';
 import { settings } from '../ui/settingsStore';
 import { TouchControls } from '../ui/touch';
+import { PlaytestPanel, playtestEnabled, takePendingJump, type PendingJump } from '../ui/playtest';
 import type { Ctx } from './core/ctx';
 import { clearSave, loadEndings, loadSave, recordEnding, writeSave } from './core/save';
 import { GameState, newSave } from './core/state';
@@ -36,6 +37,7 @@ export class App {
   touch = new TouchControls();
   promptEl: HTMLElement;
   private busy = 0;
+  private chapterSnap: SaveData | null = null;
   private overlay = 0;
   private acc = 0;
   private sinceCheck = 0;
@@ -46,8 +48,9 @@ export class App {
   private playing = false;
 
   constructor() {
-    this.promptEl = h('div', { class: 'prompt hidden' }, h('span', { class: 'kbd' }, isTouch() ? 'Use' : 'E'), h('span', {}, ''));
+    this.promptEl = h('button', { class: 'prompt hidden', type: 'button', title: 'Use (E)' }, h('span', { class: 'kbd' }, isTouch() ? 'Use' : 'E'), h('span', {}, ''));
     uiRoot().append(this.promptEl);
+    this.promptEl.addEventListener('click', () => { (this.promptEl as HTMLButtonElement).blur(); this.scene?.tryInteract(); });
     settings.applyNow();
   }
 
@@ -64,9 +67,21 @@ export class App {
       marker: () => (this.busy || !this.state ? null : this.state.currentTask?.target ?? null),
       speed: () => this.speed(),
       promptEl: this.promptEl,
+      feedback: (t) => this.hud?.toast(t),
       touch: this.touch,
     };
-    scene.onReady = () => void this.menu();
+    scene.onReady = () => {
+      document.getElementById('boot')?.remove();
+      const j = takePendingJump();
+      if (j) void this.startFromJump(j); else void this.menu();
+    };
+    if (playtestEnabled()) {
+      new PlaytestPanel({
+        state: () => this.state,
+        chapterStart: () => this.chapterSnap,
+        toast: (t) => { if (this.hud) this.hud.toast(t); else console.info(t); },
+      });
+    }
     this.game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: 'game',
@@ -139,6 +154,11 @@ export class App {
     this.dialogue.playerName = data.playerName;
     this.hud = new Hud(state);
     this.hud.onTasks = () => { if (this.overlay === 0 && this.busy === 0) void this.withOverlay(() => Screens.taskList(state)); };
+    this.hud.onObjective = () => {
+      const t = state.currentTask?.target;
+      if (this.overlay === 0 && this.busy === 0 && t && this.scene.walkToAndUse(t)) return;
+      if (this.overlay === 0 && this.busy === 0) void this.withOverlay(() => Screens.taskList(state));
+    };
     this.hud.onPause = () => { if (this.overlay === 0) void this.pause(); };
     this.unsubs.push(state.events.on('stats', () => this.scene.setPlantMood(state.stats.chaos)));
     this.unsubs.push(state.events.on('flags', (k: string) => { if (k === 'slowClock') this.hud?.setSlowClock(state.has('slowClock')); }));
@@ -163,6 +183,18 @@ export class App {
     Object.assign(d.stats, patch.stats ?? {});
     Object.assign(d.results, patch.results ?? {});
     await this.beginDay(d, true);
+  }
+
+  private async startFromJump(j: PendingJump) {
+    if (j.showEnding) {
+      this.teardownDay();
+      this.scene.setAttract(true);
+      this.state = new GameState(j.data);
+      return this.finishDay();
+    }
+    const go = this.beginDay(j.data, true);
+    if (j.note) window.setTimeout(() => this.hud?.toast(j.note!), 2600);
+    await go;
   }
 
   private async pause() {
@@ -195,6 +227,7 @@ export class App {
     this.scene.setPrinter(s.chapter === 'emergency' && s.flag('emergency') === 'printer_revolt' && !s.has('emergencyResolved'));
     this.hud?.renderAll();
     if (!s.data.chapterStarted) {
+      this.chapterSnap = JSON.parse(JSON.stringify(s.data)) as SaveData;
       s.setTasks(def.tasks(s));
       s.data.chapterStarted = true;
       writeSave(s.data);

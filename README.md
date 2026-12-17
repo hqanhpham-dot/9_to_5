@@ -12,8 +12,9 @@ One run takes roughly 12 to 18 minutes. There are 12 endings, including 2 secret
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Move | WASD or arrow keys | Left joystick |
-| Interact, continue dialogue | E, Space or Enter | Use button, or tap the dialogue box |
+| Move | WASD or arrow keys, or click the floor | Left joystick |
+| Interact, continue dialogue | E, Space or Enter, or click the person, object or prompt | Use button, or tap the dialogue box |
+| Walk to the current goal | Click the objective at the top | Tap the objective |
 | Pick a dialogue choice | 1 to 4, or arrows + Enter | Tap the choice |
 | Task list | Tab | Clipboard button (top right) |
 | Pause and settings | Esc | Pause button (top right) |
@@ -37,6 +38,10 @@ Stats: **Energy**, **Performance**, **Reputation**, **Chaos**. Coffee, naps, lun
 ### Endings
 
 Employee of the Month, Fired on Monday, Finance Jail, Corporate Machine, Professional Napper, CEO's Favorite, Startup Millionaire, The Eternal Intern, The Resignation Letter, Corporate Villain, plus two secret endings: Healthy Boundaries and Circle Back Next Quarter. Each ending has its own illustrated scene, a short story, a "How you got here" list based on what you actually did, and a replay button. Found endings are kept in the Endings collection.
+
+## Playtesting
+
+See [PLAYTEST_GUIDE.md](PLAYTEST_GUIDE.md). Add `?playtest=1` to the URL for a hidden tester panel: chapter select, restart chapter, stats, ending setups, clock speed and full reset.
 
 ## Tech
 
