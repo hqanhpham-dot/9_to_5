@@ -220,7 +220,11 @@ export async function lunchDesk(c: Ctx) {
     { label: 'Start working again early', hint: 'Ends lunch now' },
     { label: 'Not yet. It\'s still lunch.' },
   ]);
-  if (i === 1) return;
+  if (i === 1) {
+    s.set('protectedLunch');
+    await c.say('narrator', 'You close the laptop. The inbox can wait. Lunch is lunch.');
+    return;
+  }
   if (!s.has('ateLunch')) {
     c.apply({ energy: -6, set: { skippedLunch: true } });
     await c.say('narrator', 'You skip lunch. Your stomach files a formal complaint.');

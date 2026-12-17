@@ -2,7 +2,7 @@
  * Automated playthrough bot. Plays a whole day through the real UI
  * (keyboard presses and clicks), using a small debug hook only to walk to targets.
  * Usage: node tools/playthrough.cjs <strategy> [url] [w] [h]
- * strategies: good, chaos, lazy, boundaries, overtime, mobile
+ * strategies: good, boundaries, overtime, lazy, chaos, napper, villain, circleback, startup, resign, ceo, intern, mobile
  */
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
@@ -17,15 +17,51 @@ const INBOX = { 'URGENT: Lunch location changed!!': 3, '(no subject)': 1, 'RE: R
 const INVOICE = { 'INV-301': 1, 'INV-288': 2, 'INV-305': 3, 'INV-???': 4, "Luigi's Lunch": 5, 'INV-312': 1, 'INV-9999': 5 };
 
 // Dialogue choice policy per strategy: match on choice text, else default index.
-const PREFS = {
-  good: [/Excited|On it|Thanks, Theo|Help Theo|duplicates first|Which three|Open every panel|sandwich|My lips|Water Greg|I'm in|Read it first|Help him check|Short and honest|Read the manual|I can, if|Keep it short|Ask:|follow up|heading out at five|Show him|Decline politely|"I'll do better|That was me|Close the lid|Respect the chair|Not yet|"Paperclips/],
-  chaos: [/Is there coffee|circle back|Per my last|synergies|Hit it|Derek's yogurt|telling Theo|Reply-all|Tell Derek|Sit in it|Spin around|Take it|Sign it without|Full thunderstorm|Rosa started|Turn around|Pick 13|Unplug|Strategic|47|Forty-two|I quit|Tentative|"I was hoping|"All true/],
-  lazy: [/Nervous|What noise|Not now|Honestly\?|Could this meeting|Ask Theo|Power nap|Skip lunch|Walk away|catch the next|Hand it back|Welcome to|Sure, I'll stay|Sure, I'll do both|Accept|Light drizzle|What's a yogurt|Pick 7/],
-  boundaries: [/Excited|What does "align"|Help Theo|duplicates first|Which three|Open every panel|sandwich|My lips|Water Greg|catch the next|Read it first|Help him check|Short and honest|Read the manual|I can, if|Keep it short|Ask:|follow up|heading out at five|Show him|Decline politely|That was me|Close the lid|Respect the chair|Not yet|"Paperclips/],
+// Each strategy is a kind of player: what they pick in conversations, how well they play the
+// mini-games, and what they do at lunch. Choices are matched by regex against the visible labels;
+// the first matching choice (in screen order) is picked, otherwise the first choice.
+const re = (parts) => new RegExp(parts.join('|'));
+// A careful, kind worker. Used as the base for most strategies.
+const CAREFUL = ['Excited', 'On it', 'Thanks, Theo', 'Help Theo', 'duplicates first', 'Which three', 'Open every panel', 'sandwich', 'My lips', 'Water Greg',
+  'Read it first', 'Help him check', 'Okay. Breathe', 'Short and honest', 'Read the manual', 'Keep it short', 'Ask:', 'follow up', 'Show him', '"I\'ll do better', 'That was me',
+  'Close the lid', 'Respect the chair', '"Paperclips', 'Gambling at work'];
+const LEAVE = 'heading out at five';
+const DEDICATED = ["I'm in", 'Start working again early', "Sure, I'll do both", 'Accept', 'Join in'];
+const GOOD_PLAY = { inbox: 'good', invoice: 'good', recon: 'good', deck: 'good' };
+const GOOD_LUNCH = ['fridge', 'npc:mei', 'npc:rosa', 'npc:sunny', 'theo_plant', 'suggestion_box', 'noticeboard', 'counter'];
+const S = {
+  // High performer who takes on the extra work and still leaves at five.
+  good: { prefs: re([...CAREFUL, ...DEDICATED, LEAVE]), ...GOOD_PLAY, lunch: [...GOOD_LUNCH, 'player_desk'] },
+  // Good work plus deliberate "no"s: pushes back on Derek, keeps lunch, declines the pointless invite.
+  boundaries: { prefs: re([...CAREFUL, 'catch the next', 'I can, if', 'Decline politely', 'Not yet', 'in the middle of something', LEAVE]), ...GOOD_PLAY, lunch: [...GOOD_LUNCH, 'player_desk'] },
+  // Says yes to everything and stays late.
+  overtime: { prefs: re([...CAREFUL, ...DEDICATED, "Sure\\. I'll stay"]), ...GOOD_PLAY, lunch: [...GOOD_LUNCH, 'player_desk'] },
+  lazy: { prefs: re(['Nervous', 'What noise', 'Not now', 'Honestly\\?', 'Could this meeting', 'Ask Theo', 'Power nap', 'Skip lunch', 'Walk away', 'catch the next', 'Hand it back', 'Welcome to', "Sure, I'll do both", 'Accept', 'Light drizzle', "What's a yogurt", 'Pick 7', LEAVE]),
+    inbox: 'lazy', invoice: 'bad', recon: 'bad', deck: 'bad', lunch: ['couch', 'npc:theo', 'noticeboard'] },
+  chaos: { prefs: re(['Is there coffee', 'circle back', 'Per my last', 'synergies', 'Hit it', "Derek's yogurt", 'telling Theo', 'Reply-all', 'Tell Derek', 'Sit in it', 'Spin around', 'Take it', 'Sign it without', 'Full thunderstorm', 'Rosa started', 'Turn around', 'Pick 13', 'Unplug', 'Strategic', '47', 'Forty-two', 'I quit', 'Tentative', '"I was hoping', '"All true']),
+    inbox: 'chaos', invoice: 'bad', recon: 'bad', deck: 'chaos', lunch: ['npc:rosa', 'fridge', 'boss_chair', 'noticeboard', 'counter', 'counter', 'counter', 'counter', 'counter', 'safe'] },
+  // Naps at lunch, twice.
+  napper: { prefs: re([...CAREFUL, 'Power nap', ...DEDICATED, LEAVE]), ...GOOD_PLAY, lunch: ['couch', 'couch', 'couch', 'fridge'] },
+  // Honest with money, terrible to people: gossip, yogurt, blame Theo, reply-all.
+  villain: { prefs: re(['telling Theo', "Derek's yogurt", 'Theo had a yogurt', 'Tell Derek it was Theo', 'Rosa started', 'Full thunderstorm', 'Turn around', 'Sit in it', 'Spin around', '"All true', 'Not now', ...CAREFUL.filter((x) => !/My lips|That was me|Okay. Breathe|I'll do better|Respect the chair/.test(x)), LEAVE]),
+    inbox: 'replyall', invoice: 'good', recon: 'good', deck: 'good', lunch: ['npc:rosa', 'fridge', 'boss_chair', 'npc:theo', 'noticeboard'] },
+  // Speaks fluent buzzword, out loud and on the slides, but never touches the money.
+  circleback: { prefs: re(['circle back', 'synergies', 'Absolutely. Strategic', '"Synergy', 'Sit in it', "Let's align", 'Tentative', 'Strategy is everywhere', 'Add 44 slides', 'Add the word "Strategic"', '"Per my last email."$',
+    ...CAREFUL.filter((x) => !/follow up|Ask:|Keep it short|Respect the chair|"Paperclips|Which three|On it/.test(x)), LEAVE]),
+    ...GOOD_PLAY, lunch: [...GOOD_LUNCH.slice(0, 3), 'boss_chair', 'noticeboard'] },
+  // Buys ticket 13 and cashes out.
+  startup: { prefs: re([...CAREFUL.filter((x) => x !== 'Gambling at work'), 'Pick 13', 'I just won', ...DEDICATED]), ...GOOD_PLAY, lunch: GOOD_LUNCH },
+  resign: { prefs: re([...CAREFUL, ...DEDICATED, 'I quit']), ...GOOD_PLAY, lunch: GOOD_LUNCH },
+  // Charms Ms. Whitlock: "Paperclips", sits in Derek's chair, gives a clear presentation.
+  ceo: { prefs: re([...CAREFUL.filter((x) => x !== 'Respect the chair'), 'Sit in it', 'Spin around', '"All true', ...DEDICATED, LEAVE]), ...GOOD_PLAY, lunch: ['fridge', 'boss_chair', 'npc:mei', 'npc:sunny', 'noticeboard'] },
+  // Fine. Just fine. Decent choices, mediocre mini-games.
+  intern: { prefs: re(['Nervous', 'Thanks, Theo', 'On it', 'Ask Theo', 'sandwich', 'Leave Greg', "Leave it", 'Welcome to', 'Hand it back', 'Accept', "I'll catch the next", 'Gambling at work', 'Give it a pep talk', 'Respect the chair', 'Tentative', 'Light drizzle', 'Keep it short', LEAVE]),
+    inbox: 'lazy', invoice: 'good', recon: 'bad', deck: 'bad', lunch: ['fridge', 'npc:theo', 'noticeboard'] },
 };
-PREFS.mobile = PREFS.good;
-// Says yes to everything and stays late.
-PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five', "Sure, I'll stay").replace('I can, if', "Sure, I'll do both").replace('Decline politely', 'Accept'))];
+S.mobile = S.good;
+const P = S[strategy];
+if (!P) { console.error('Unknown strategy ' + strategy + '. Use one of: ' + Object.keys(S).join(', ')); process.exit(2); }
+const PREFS = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, [v.prefs]]));
 
 (async () => {
   const browser = await chromium.launch();
@@ -63,10 +99,9 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
   let chapterSteps = 0;
   let lastSig = '';
   const t0 = Date.now();
-  const lunchPlan = strategy === 'chaos' ? ['npc:rosa', 'fridge', 'boss_chair', 'noticeboard', 'counter', 'counter', 'counter', 'counter', 'counter', 'safe']
-    : strategy === 'lazy' ? ['couch', 'npc:theo', 'noticeboard']
-      : ['fridge', 'npc:mei', 'npc:rosa', 'npc:sunny', 'theo_plant', 'suggestion_box', 'noticeboard', 'counter'];
+  const lunchPlan = P.lunch;
   let lunchIdx = 0;
+  let lunchRetry = 0;
   let searchIdx = 0;
   const searchOrder = ['npc:rosa', 'fridge', 'bookshelf', 'couch', 'filing', 'printer'];
 
@@ -97,6 +132,7 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
     });
     if (st.chapter && st.chapter !== lastChapter) {
       lastChapter = st.chapter;
+      chapterSteps = 0;
       log.push(`-- chapter ${st.chapter} at ${st.minutes} stats ${JSON.stringify(st.stats)} t=${((Date.now() - t0) / 1000).toFixed(0)}s`);
       await page.waitForTimeout(700);
       await page.screenshot({ path: `${out}/ch-${st.chapter}.png` });
@@ -108,7 +144,7 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
       const diag = async () => page.evaluate(() => { const a = window.__app; const g = a.scene.game; return { frame: g.loop.frame, active: a.scene.sys.isActive(), paused: a.scene.sys.isPaused(), sleeping: a.scene.sys.isSleeping(), attract: a.scene.attract, tvx: a.touch.vx, tvy: a.touch.vy, locked: a.scene.bridge.locked(), hidden: document.hidden, cam: a.scene.cameras.main._follow ? [a.scene.cameras.main._follow.x|0, a.scene.cameras.main._follow.y|0] : null, now: a.scene.time.now|0 }; });
       log.push('DIAG1 ' + JSON.stringify(await diag())); await page.waitForTimeout(1500); log.push('DIAG2 ' + JSON.stringify(await diag()));
       break; }
-    chapterSteps = st.chapter === lastChapter ? chapterSteps + 1 : 0;
+    chapterSteps++;
     if (chapterSteps > (MOVE === 'teleport' ? 500 : 3000)) { log.push('STUCK IN CHAPTER: ' + sig); await page.screenshot({ path: `${out}/stuck.png` }); break; }
 
     if (st.screen === 'summary') {
@@ -148,11 +184,11 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
         const subj = await page.textContent('.email .subj').catch(() => null);
         if (!shotAt.has('inboxplay')) { shotAt.add('inboxplay'); await page.screenshot({ path: `${out}/mg-inbox-play.png` }); }
         if (subj) {
-          if (strategy === 'chaos' && subj.includes('Thanks')) { const b = page.locator('text=Reply All').first(); if (await b.count()) await tap('text=Reply All'); }
-          if (strategy === 'chaos' && subj.includes('password')) { const b = page.locator('text=Keep my account').first(); if (await b.count()) await tap('text=Keep my account'); }
+          if ((P.inbox === 'chaos' || P.inbox === 'replyall') && subj.includes('Thanks')) { const b = page.locator('text=Reply All').first(); if (await b.count()) await tap('text=Reply All'); }
+          if (P.inbox === 'chaos' && subj.includes('password')) { const b = page.locator('text=Keep my account').first(); if (await b.count()) await tap('text=Keep my account'); }
           let k = INBOX[subj] || 3;
-          if (strategy === 'lazy') k = 3;
-          if (strategy === 'chaos' && Math.random() < 0.4) k = 1 + Math.floor(Math.random() * 4);
+          if (P.inbox === 'lazy') k = 3;
+          if (P.inbox === 'chaos' && Math.random() < 0.4) k = 1 + Math.floor(Math.random() * 4);
           if (CLICKY) { await tap(`.bin:nth-child(${k})`); } else await page.keyboard.press(String(k));
         }
         await page.waitForTimeout(250);
@@ -162,14 +198,14 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
         if (!shotAt.has('invplay')) { shotAt.add('invplay'); await page.screenshot({ path: `${out}/mg-invoice-play.png` }); }
         const t = await page.evaluate(() => { const d = document.querySelector('.doc[data-kind="inv"] h4'); return d ? d.firstChild.textContent : null; });
         let k = INVOICE[t] || 1;
-        if (strategy === 'chaos' || strategy === 'lazy') k = 1;
+        if (P.invoice === 'bad') k = 1;
         if (CLICKY) await tap(`.stamps .stamp:nth-of-type(${k})`); else await page.keyboard.press(String(k));
         await page.waitForTimeout(2300);
         continue;
       }
       if (st.mg.startsWith('Bank')) {
         if (!shotAt.has('reconplay')) { shotAt.add('reconplay'); await page.screenshot({ path: `${out}/mg-recon-play.png` }); }
-        const plan = strategy === 'good' || strategy === 'boundaries' || strategy === 'mobile' || strategy === 'overtime'
+        const plan = P.recon === 'good'
           ? [['COMFY SEATS CO', 'Office chairs'], ['CAFE ROYALE', 'ergonomic coffee'], ['BAGEL BROS', 'Team breakfast'], ['BAGEL BROS'], ['NORTHWIND LTD'], ['Northwind payment'], ['HELP'], ['Toner']]
           : [['COMFY SEATS CO', 'Office chairs'], ['NORTHWIND LTD', 'Northwind payment'], ['HELP']];
         for (const p of plan) {
@@ -187,18 +223,18 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
         const stepTxt = await page.textContent('.mg-bar .meta');
         if (!shotAt.has(stepTxt)) { shotAt.add(stepTxt); await page.screenshot({ path: `${out}/mg-pres-${stepTxt.replace(/[^0-9a-z]/gi, '')}.png` }); }
         if (stepTxt.includes('Step 1')) {
-          const wants = strategy === 'good' || strategy === 'boundaries' || strategy === 'mobile' || strategy === 'overtime' ? ['Invoices checked', 'Bank lines', 'Errors caught'] : ['Coffees', 'Team vibes', 'Emails sorted'];
+          const wants = P.deck === 'good' ? ['Invoices checked', 'Bank lines', 'Errors caught'] : ['Coffees', 'Team vibes', 'Emails sorted'];
           for (const w of wants) await tap(`.pick:has-text("${w}")`);
           await tap('text=Next: charts');
         } else if (stepTxt.includes('Step 2')) {
           for (let i = 0; i < 3; i++) {
             await tap(`.thumb >> nth=${i}`);
-            await tap(strategy === 'chaos' ? '.pick:has-text("3D exploding pie")' : '.pick:has-text("One big number")');
+            await tap(P.deck === 'chaos' ? '.pick:has-text("3D exploding pie")' : '.pick:has-text("One big number")');
             await page.waitForTimeout(450);
           }
           await tap('text=Next: order');
         } else if (stepTxt.includes('Step 3')) {
-          if (strategy !== 'chaos') {
+          if (P.deck === 'good') {
             // Move "Questions?" (first) to the bottom and the title (last) to the top.
             await tap('.thumb >> nth=0');
             for (let i = 0; i < 4; i++) await tap('text=Move down');
@@ -342,6 +378,11 @@ PREFS.overtime = [new RegExp(PREFS.good[0].source.replace('heading out at five',
     if (!ok) { log.push('no target pos ' + target); await page.waitForTimeout(300); continue; }
     if (!label) { log.push(`  no prompt near ${target}`); }
     if (CLICKY) await tap('.act-btn'); else await page.keyboard.press('e');
+    if (st.chapter === 'lunch' && lunchIdx > 0) {
+      // Lunch stops are one-shot; if nothing opened (an event or walking NPC got in the way), try that stop again.
+      await page.waitForTimeout(500);
+      if (!(await interrupted()) && lunchRetry < 3) { lunchIdx--; lunchRetry++; log.push(`  lunch: retry ${target}`); } else lunchRetry = 0;
+    }
     await page.waitForTimeout(300);
   }
   log.push(`steps ${steps}, time ${((Date.now() - t0) / 1000).toFixed(0)}s`);

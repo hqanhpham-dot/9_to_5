@@ -17,6 +17,19 @@ export interface EndingDef {
 
 const st = (s: GameState) => s.stats;
 
+/** Deliberate "no" moments that count toward Healthy Boundaries (leaving at five is checked on its own). */
+export function boundaryMoments(s: GameState): string[] {
+  const r: string[] = [];
+  if (s.num('declinedRealQuick') >= 1) r.push('You pushed back on Derek\'s "real quick" request instead of taking on both.');
+  if (s.has('protectedLunch')) r.push('You kept your lunch break when your inbox called.');
+  if (s.has('declinedInvite')) r.push('You declined "Sync about the sync."');
+  if (s.has('declinedTeamBuilding')) r.push('You finished your work before the surprise team-building.');
+  return r;
+}
+
+/** Buzzwords said out loud in conversation (not on slides). */
+const spokenBuzz = (s: GameState) => s.num('corporateSpeak') - s.num('deckBuzzwords');
+
 export const ENDINGS: EndingDef[] = [
   {
     id: 'startup_millionaire', title: 'Startup Millionaire', kicker: 'Ending 7 of 12', hint: 'Listen to gossip. Trust the coffee machine.',
@@ -48,10 +61,10 @@ export const ENDINGS: EndingDef[] = [
     why: (s) => ['You told Derek you quit when he asked for "one more thing."', `You left with ${Math.round(st(s).energy)} energy and ${Math.round(st(s).performance)} performance.`],
   },
   {
-    id: 'healthy_boundaries', title: 'Healthy Boundaries', kicker: 'Secret ending', secret: true, hint: 'Do good work. Say no to the right things. Leave at five.',
-    test: (s) => s.has('leftOnTime') && s.num('declinedRealQuick') >= 1 && st(s).performance >= 55 && st(s).energy >= 35,
+    id: 'healthy_boundaries', title: 'Healthy Boundaries', kicker: 'Secret ending', secret: true, hint: 'Do good work. Say no to the right things, more than once. Leave at five.',
+    test: (s) => s.has('leftOnTime') && s.num('acceptedRealQuick') === 0 && boundaryMoments(s).length >= 2 && st(s).performance >= 60 && st(s).energy >= 45,
     text: () => 'You did solid work, said no to the right things, and left at 5:00 with energy to spare. Derek doesn\'t understand it. Sunny wants to make a poster about it. You go home, cook dinner, and do not check your email once. This is the rarest ending in the game.',
-    why: (s) => ['You left at 5:00 sharp.', `You pushed back on at least one "real quick" request.`, `You kept performance at ${Math.round(st(s).performance)} and still had ${Math.round(st(s).energy)} energy.`],
+    why: (s) => [...boundaryMoments(s), 'You left at 5:00 sharp.', `You kept performance at ${Math.round(st(s).performance)} and still had ${Math.round(st(s).energy)} energy.`],
   },
   {
     id: 'ceo_favorite', title: 'CEO\'s Favorite', kicker: 'Ending 6 of 12', hint: 'Impress the person who rarely shows up. Be strange about it.',
@@ -61,7 +74,7 @@ export const ENDINGS: EndingDef[] = [
   },
   {
     id: 'corporate_villain', title: 'Corporate Villain', kicker: 'Ending 10 of 12', hint: 'Gossip, blame, and a stolen yogurt. Commit to the bit.',
-    test: (s) => s.num('villain') >= 3 && st(s).chaos >= 45,
+    test: (s) => s.num('villain') >= 3 && st(s).chaos >= 35,
     text: () => 'Rumors, blame, missing yogurt. You played the office like a chess board. By 5 PM people lower their voices when you walk by. Derek promotes you out of fear. Theo\'s plant refuses to look at you.',
     why: (s) => {
       const r: string[] = [];
@@ -73,10 +86,10 @@ export const ENDINGS: EndingDef[] = [
     },
   },
   {
-    id: 'circle_back', title: 'Circle Back Next Quarter', kicker: 'Secret ending', secret: true, hint: 'Speak fluent buzzword.',
-    test: (s) => s.num('corporateSpeak') >= 4,
+    id: 'circle_back', title: 'Circle Back Next Quarter', kicker: 'Secret ending', secret: true, hint: 'Speak fluent buzzword. Out loud and on your slides.',
+    test: (s) => s.num('corporateSpeak') >= 4 && s.num('deckBuzzwords') >= 1 && spokenBuzz(s) >= 2,
     text: () => 'You spoke so much corporate today that you became it. You are promoted to Manager of Alignment. Your first act is to schedule a meeting about future meetings. Derek weeps with pride. You circle back. You never land.',
-    why: (s) => [`You used corporate buzzwords ${s.num('corporateSpeak')} times.`, 'At some point it stopped being a joke.'],
+    why: (s) => [`You used corporate buzzwords ${spokenBuzz(s)} times out loud.`, `You put ${s.num('deckBuzzwords')} more into the presentation, in front of management.`, 'At some point it stopped being a joke.'],
   },
   {
     id: 'professional_napper', title: 'Professional Napper', kicker: 'Ending 5 of 12', hint: 'Rest is productive. Very productive. Twice.',
@@ -92,7 +105,7 @@ export const ENDINGS: EndingDef[] = [
   },
   {
     id: 'employee_of_month', title: 'Employee of the Month', kicker: 'Ending 1 of 12', hint: 'Do great work and be good to people.',
-    test: (s) => st(s).performance >= 68 && st(s).reputation >= 58,
+    test: (s) => st(s).performance >= 68 && st(s).reputation >= 58 && s.num('villain') < 2,
     text: () => 'On your first day! Your photo goes up by the elevator. Derek takes credit for "spotting your talent." Mei tells someone you\'re "fine," which from Mei is a standing ovation. You did the work, you helped people, and somehow you survived.',
     why: (s) => [`Performance: ${Math.round(st(s).performance)}. Your work was genuinely good.`, `Reputation: ${Math.round(st(s).reputation)}. People liked working with you.`],
   },

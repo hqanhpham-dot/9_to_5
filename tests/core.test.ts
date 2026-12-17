@@ -140,15 +140,38 @@ describe('endings', () => {
     expect(at({}, { fraud: 3 })).toBe('finance_jail');
     expect(at({}, { resigned: true })).toBe('resignation');
     expect(at({}, { startup: true, fraud: 5 })).toBe('startup_millionaire');
-    expect(at({ performance: 60, energy: 50 }, { leftOnTime: true, declinedRealQuick: 1 })).toBe('healthy_boundaries');
-    expect(at({ performance: 60, energy: 25 }, { leftOnTime: true, declinedRealQuick: 1 })).not.toBe('healthy_boundaries');
+    expect(at({ performance: 60, energy: 50 }, { leftOnTime: true, declinedRealQuick: 1, protectedLunch: true })).toBe('healthy_boundaries');
+    expect(at({ performance: 60, energy: 40 }, { leftOnTime: true, declinedRealQuick: 1, protectedLunch: true })).not.toBe('healthy_boundaries');
     expect(at({}, { naps: 2 })).toBe('professional_napper');
     expect(at({ reputation: 55 }, { ceoPoints: 3 })).toBe('ceo_favorite');
     expect(at({ reputation: 55 }, { ceoPoints: 2 })).not.toBe('ceo_favorite');
-    expect(at({ performance: 80, reputation: 70, energy: 45 }, { ceoPoints: 3, leftOnTime: true, declinedRealQuick: 1 })).toBe('healthy_boundaries');
+    expect(at({ performance: 80, reputation: 70, energy: 50 }, { ceoPoints: 3, leftOnTime: true, declinedRealQuick: 1, declinedInvite: true })).toBe('healthy_boundaries');
     expect(at({ chaos: 60 }, { villain: 3 })).toBe('corporate_villain');
-    expect(at({}, { corporateSpeak: 4 })).toBe('circle_back');
+    expect(at({}, { corporateSpeak: 4, deckBuzzwords: 1 })).toBe('circle_back');
     expect(at({ energy: 20 }, { stayedLate: true })).toBe('corporate_slave');
+  });
+  it('keeps Healthy Boundaries for deliberate choices and leaves Employee of the Month to dedicated players', () => {
+    const star = { performance: 88, reputation: 80, energy: 70 };
+    // One reasonable pushback and leaving at five is just good work, not a statement.
+    expect(at(star, { leftOnTime: true, declinedRealQuick: 1 })).toBe('employee_of_month');
+    // Taking on the extra task and still leaving at five: dedicated.
+    expect(at(star, { leftOnTime: true, acceptedRealQuick: 1, protectedLunch: true, declinedInvite: true })).toBe('employee_of_month');
+    // Two deliberate boundaries plus leaving at five.
+    expect(at(star, { leftOnTime: true, declinedRealQuick: 1, protectedLunch: true })).toBe('healthy_boundaries');
+    expect(at(star, { leftOnTime: true, declinedInvite: true, declinedTeamBuilding: true })).toBe('healthy_boundaries');
+    // Boundaries without leaving at five do not count.
+    expect(at(star, { stayedLate: true, declinedRealQuick: 1, protectedLunch: true })).not.toBe('healthy_boundaries');
+  });
+  it('keeps Employee of the Month for people who were good to others', () => {
+    expect(at({ performance: 86, reputation: 60, chaos: 42 }, { villain: 4, leftOnTime: true })).toBe('corporate_villain');
+    expect(at({ performance: 86, reputation: 60, chaos: 20 }, { villain: 2, leftOnTime: true })).not.toBe('employee_of_month');
+    expect(at({ performance: 86, reputation: 60, chaos: 20 }, { villain: 1, leftOnTime: true })).toBe('employee_of_month');
+  });
+  it('needs buzzwords both out loud and on slides for Circle Back', () => {
+    expect(at({}, { corporateSpeak: 4 })).not.toBe('circle_back');
+    expect(at({}, { corporateSpeak: 4, deckBuzzwords: 3 })).not.toBe('circle_back');
+    expect(at({}, { corporateSpeak: 5, deckBuzzwords: 3 })).toBe('circle_back');
+    expect(at({}, { corporateSpeak: 4, deckBuzzwords: 2 })).toBe('circle_back');
   });
   it('explains every ending with at least one reason', () => {
     const s = fresh();

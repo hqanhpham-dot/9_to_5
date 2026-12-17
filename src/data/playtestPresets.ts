@@ -32,8 +32,8 @@ export const ENDING_PRESETS: EndingPreset[] = [
   { id: 'eternal_intern', stats: {}, flags: {}, answer: LEAVE, outcome: { leftOnTime: true } },
   { id: 'resignation', stats: {}, flags: {}, answer: 'Pick "Actually, Derek... I quit."', outcome: { resigned: true } },
   { id: 'corporate_villain', stats: { chaos: 60 }, flags: { villain: 3 }, answer: LEAVE, outcome: { leftOnTime: true } },
-  { id: 'healthy_boundaries', stats: { performance: 70, energy: 60, reputation: 60 }, flags: { declinedRealQuick: 1 }, answer: LEAVE, outcome: { leftOnTime: true } },
-  { id: 'circle_back', stats: {}, flags: { corporateSpeak: 4 }, answer: LEAVE, outcome: { leftOnTime: true } },
+  { id: 'healthy_boundaries', stats: { performance: 70, energy: 60, reputation: 60 }, flags: { declinedRealQuick: 1, protectedLunch: true }, answer: LEAVE, outcome: { leftOnTime: true } },
+  { id: 'circle_back', stats: {}, flags: { corporateSpeak: 4, deckBuzzwords: 1 }, answer: LEAVE, outcome: { leftOnTime: true } },
 ];
 
 /** Flags every Clock Out start needs, as if the earlier chapters happened. */

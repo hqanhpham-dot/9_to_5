@@ -240,7 +240,7 @@ export async function presentReport(c: Ctx) {
   const r = await c.minigame('presentation');
   c.apply({ performance: perfFrom(r, 4), reputation: Math.round((r.score - 50) / 6), energy: -8 });
   if (r.flags?.madeUpNumber) s.inc('fraud');
-  if (r.flags?.corporate) s.inc('corporateSpeak', Number(r.flags.corporate));
+  if (r.flags?.corporate) { s.inc('corporateSpeak', Number(r.flags.corporate)); s.inc('deckBuzzwords', Number(r.flags.corporate)); }
   if (r.flags?.perMyLastEmail) s.inc('perMyLastEmail');
   if (r.score >= 75) {
     c.pose('derek', 'cheer', 1500);

@@ -28,7 +28,7 @@ export const EVENTS: EventDef[] = [
       if (c.state.has('fewerMeetings')) await c.say('system', 'Note: "Someone suggested fewer meetings, so let\'s meet about it!"');
       const i = await c.choose([{ label: 'Accept' }, { label: 'Decline politely' }, { label: 'Tentative. Forever.' }]);
       if (i === 0) c.apply({ energy: -3, reputation: 2 });
-      else if (i === 1) c.apply({ energy: 2, add: { declinedRealQuick: 1 } });
+      else if (i === 1) { c.apply({ energy: 2, set: { declinedInvite: true } }); await c.say('narrator', 'Declined. Derek\'s calendar now has a small hole in it. He will be fine.'); }
       else { c.apply({ chaos: 3, add: { corporateSpeak: 1 } }); await c.say('narrator', 'The power move of office life. Derek will never know where he stands.'); }
     },
   },
@@ -60,7 +60,7 @@ export const EVENTS: EventDef[] = [
         await c.say('player', 'I like spreadsheets. I\'ve never been late. I\'m having a great day.');
         await c.say('sunny', 'The lie is... you like spreadsheets! No? All three? Oh no.', 'shock');
         c.apply({ reputation: 4, energy: -4, minutes: 10 });
-      } else { c.apply({ reputation: -1 }); await c.say('sunny', 'Totally! Next time! There\'s always a next time. I\'ll make sure of it.'); }
+      } else { c.apply({ reputation: -1, set: { declinedTeamBuilding: true } }); await c.say('sunny', 'Totally! Next time! There\'s always a next time. I\'ll make sure of it.'); }
       c.goHome('sunny');
     },
   },
