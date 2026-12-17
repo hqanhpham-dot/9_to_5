@@ -15,7 +15,7 @@ export function endingSvg(id: EndingId): string {
   switch (id) {
     case 'employee_of_month':
       body = floor('#fff4e2', '#cfe3f0') + confetti(26) +
-        `<rect x="470" y="40" width="200" height="170" rx="10" fill="#f5c95c" stroke="${N}" stroke-width="6"/><clipPath id="eotm-photo"><rect x="490" y="60" width="160" height="110"/></clipPath><rect x="490" y="60" width="160" height="110" fill="#8ec5e8"/><g clip-path="url(#eotm-photo)">${img('player', 'happy', 515, 52, 110)}</g><rect x="490" y="60" width="160" height="110" fill="none" stroke="${N}" stroke-width="4"/><text x="570" y="196" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="15" fill="${N}">EMPLOYEE OF THE MONTH</text>` +
+        `<rect x="470" y="40" width="200" height="170" rx="10" fill="#f5c95c" stroke="${N}" stroke-width="6"/><clipPath id="eotm-photo"><rect x="490" y="60" width="160" height="110"/></clipPath><rect x="490" y="60" width="160" height="110" fill="#8ec5e8"/><g clip-path="url(#eotm-photo)">${img('player', 'happy', 515, 52, 110)}</g><rect x="490" y="60" width="160" height="110" fill="none" stroke="${N}" stroke-width="4"/><text x="570" y="196" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="15" textLength="176" lengthAdjust="spacingAndGlyphs" fill="${N}">EMPLOYEE OF THE MONTH</text>` +
         img('player', 'happy', 200, 110, 165) + `<path d="M120 250 l20-60 h40 l20 60z" fill="#f5c95c" stroke="${N}" stroke-width="5"/>`;
       break;
     case 'finance_jail':
