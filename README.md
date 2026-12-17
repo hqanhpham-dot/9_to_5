@@ -6,7 +6,7 @@ A small 2D top down cartoon comedy game that runs in the browser. You are a new 
 
 One run takes roughly 12 to 18 minutes. There are 12 endings, including 2 secret ones.
 
-**Play (preview build):** https://claude-project-thread-j1jiul.pham-hoang-quynh-anh.pages.dev/play/office-survival/
+**Play:** https://nine-to-five-office-survival.vercel.app/
 
 ## Controls
 
@@ -88,7 +88,7 @@ The bot plays through the real UI (key presses, clicks and taps) and writes scre
 
 The game is a static site. `npm run build` writes everything to `dist/`, which any static host can serve. `vite.config.ts` uses relative paths (`base: './'`), so it also works from a sub folder.
 
-- **Vercel:** import the repository, framework preset "Vite", build command `npm run build`, output `dist`.
+- **Vercel (used for the live site):** import the repository, framework preset "Vite", build command `npm run build`, output `dist`.
 - **Cloudflare Pages:** connect the repository, build command `npm run build`, output directory `dist`.
 
 ## Feature checklist
