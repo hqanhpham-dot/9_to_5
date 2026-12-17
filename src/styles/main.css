@@ -350,7 +350,7 @@ body.talking .touch { display: none; }
 .deck-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .step-label { font-weight: 800; font-size: 13px; text-transform: uppercase; color: var(--mute); letter-spacing: 0.8px; }
 .live { display: flex; flex-direction: column; gap: 12px; padding: 14px; align-items: center; }
-.live .stage { width: min(640px, 100%); }
+.live .stage { width: min(640px, 100%, max(240px, (100vh - 640px) * 1.78)); }
 .live .audience { display: flex; gap: 10px; justify-content: center; }
 .live .audience .portrait { width: 64px; height: 64px; }
 .live .audience .portrait img { width: 88px; left: -12px; top: -6px; }
@@ -494,4 +494,10 @@ body.talking .touch { display: none; }
   .hud-clock .face { display: none; }
   .hud-clock .chap { max-width: 92px; }
   .hud-clock .time { font-size: 17px; }
+}
+.btn.danger { background: var(--coral); color: #fff; }
+@media (max-height: 940px) {
+  .live { gap: 8px; padding: 10px 14px; }
+  .live .audience .portrait { width: 46px; height: 46px; }
+  .live .audience .portrait img { width: 64px; left: -9px; top: -4px; }
 }

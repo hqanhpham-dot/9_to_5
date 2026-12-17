@@ -1,7 +1,7 @@
 import type { EndingId, StatKey } from '../types';
 import type { GameState } from '../game/core/state';
 import { ENDINGS, type EndingDef } from '../data/endings';
-import { loadEndings } from '../game/core/save';
+import { clearEndings, loadEndings } from '../game/core/save';
 import { sfx } from '../game/systems/audio';
 import { gradeOf } from '../minigames/shell';
 import { clearChildren, h, isTouch, uiRoot } from './dom';
@@ -140,7 +140,18 @@ export function settingsScreen(): Promise<void> {
       body.append(
         toggle('Sound', s.sound, () => settings.set({ sound: !s.sound })),
         toggle('Reduce motion', s.reduceMotion, () => settings.set({ reduceMotion: !s.reduceMotion })),
-        h('div', { class: 'setting' }, h('span', {}, 'Text speed'), sp));
+        h('div', { class: 'setting' }, h('span', {}, 'Text speed'), sp),
+        resetRow());
+    };
+    let armed = false;
+    const resetRow = () => {
+      const n = Object.keys(loadEndings()).length;
+      const b = h('button', { class: `btn small toggle${armed ? ' danger' : ''}`, type: 'button', disabled: n === 0 }, n === 0 ? 'Nothing to reset' : armed ? 'Tap again to confirm' : `Reset (${n} found)`);
+      b.addEventListener('click', () => {
+        if (!armed) { armed = true; render(); return; }
+        clearEndings(); armed = false; sfx.play('click'); render();
+      });
+      return h('div', { class: 'setting' }, h('span', {}, 'Endings collection'), b);
     };
     render();
     const ok = h('button', { class: 'btn primary', type: 'button' }, 'Done');

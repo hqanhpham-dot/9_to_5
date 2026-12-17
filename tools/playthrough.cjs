@@ -65,7 +65,7 @@ const PREFS = Object.fromEntries(Object.entries(S).map(([k, v]) => [k, [v.prefs]
 
 (async () => {
   const browser = await chromium.launch();
-  const ctxOpts = strategy === 'mobile' ? { ...devices['iPhone 13'] } : { viewport: { width: W, height: H } };
+  const ctxOpts = strategy === 'mobile' ? { ...devices['iPhone 13'] } : { viewport: { width: W, height: H }, deviceScaleFactor: +(process.env.DPR || 1) };
   const context = await browser.newContext(ctxOpts);
   const page = await context.newPage();
   page.setDefaultTimeout(4000);

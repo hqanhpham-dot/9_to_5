@@ -89,3 +89,6 @@ export function recordEnding(id: EndingId) {
   storage.set(KEY_ENDINGS, JSON.stringify(all));
   return all;
 }
+
+/** Forget every ending found so far (Settings > Reset endings). */
+export function clearEndings() { storage.del(KEY_ENDINGS); }
