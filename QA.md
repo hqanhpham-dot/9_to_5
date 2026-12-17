@@ -8,7 +8,29 @@ What changed: a loading screen, mouse walking (click the floor, or click a perso
 
 How it was tested: the same bot as before, but with no teleporting and the game clock at normal speed, so walking time counts against the real chapter time limits. It only sends real input: arrow keys and E in keyboard mode, mouse clicks in mouse mode. It reads the game state only to decide where to go next.
 
-ROUND2_TABLE
+Final build, game clock at normal speed, headless Chromium:
+
+| Input | Window | Play style | Result | Ending | Real time | Console errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keyboard only (arrows, E, number keys) | 1280 x 800 | careful, leaves at five | Full day | Healthy Boundaries | 11 min | None |
+| Keyboard only | 1600 x 900 | lazy | Full day | Fired on Monday | 17 min | None |
+| Mouse only (clicks) | 1366 x 768 | helpful, stays late | Full day | Employee of the Month | 11 min | None |
+| Mouse only | 1920 x 1080 | chaotic | Full day | Finance Jail | 17 min | None |
+
+Earlier runs on the way to this build also finished with mouse only at 1920 x 1080 (Finance Jail) and 1366 x 768 (Healthy Boundaries).
+
+Problems the real-time bots found, all fixed:
+
+| Problem | Fix |
+| --- | --- |
+| The projector for the 3:30 presentation could not be reached on foot (a required step) | Its use area now reaches the front edge of the meeting table |
+| The vending machine stood in front of the door to Derek's office, leaving a gap barely wider than the player | Moved it against the side wall of the Pantry |
+| Clicking a person who was walking around could stop short and say "can't reach" | The walk re-plans to where the person is now, up to twice |
+| In the meeting, the projector's prompt could hide "Take a seat" | When the current objective is in reach, its prompt wins |
+
+Also checked: the public URL loads with no login, the main menu and loading screen show, and "Show this ending now" works on the live site. Playtest Mode is only in the page with `?playtest=1`.
+
+Remaining notes: the keyboard bot steers in straight lines and sometimes needed a few tries to line up with an object behind furniture (a person can see and adjust). Safari, Firefox and real phones are still untested.
 
 Blocker found and fixed: **the projector could not be reached on foot.** It sits on the meeting table and its use area was inside the table, so the 3:30 presentation (a required step) only worked with the old teleporting bot. Its use area now reaches the front edge of the table. A grid search over the whole map then confirmed that each of the 22 usable objects has a free, reachable standing spot within use range.
 
