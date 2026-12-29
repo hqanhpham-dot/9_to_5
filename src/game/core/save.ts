@@ -56,7 +56,9 @@ export function loadSave(): SaveData | null {
 export function writeSave(s: SaveData) { return storage.set(KEY_SAVE, JSON.stringify(s)); }
 export function clearSave() { storage.del(KEY_SAVE); }
 
-export const DEFAULT_SETTINGS: Settings = { sound: true, reduceMotion: false, textSpeed: 'normal' };
+/** Until the player picks a value, follow the device's own reduced motion setting. */
+const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+export const DEFAULT_SETTINGS: Settings = { sound: true, reduceMotion: prefersReducedMotion(), textSpeed: 'normal' };
 
 export function loadSettings(): Settings {
   try {

@@ -12,7 +12,7 @@ export class TouchControls {
 
   constructor() {
     this.knob = h('div', { class: 'knob' });
-    const stick = h('div', { class: 'stick', 'aria-label': 'Move' }, this.knob);
+    const stick = h('div', { class: 'stick', role: 'group', 'aria-label': 'Move' }, this.knob);
     this.act = h('button', { class: 'act-btn idle', type: 'button', 'aria-label': 'Interact' }, 'Use');
     this.el = h('div', { class: 'touch hidden' }, stick, this.act);
     uiRoot().append(this.el);
