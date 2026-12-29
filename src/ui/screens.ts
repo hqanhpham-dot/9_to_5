@@ -101,20 +101,31 @@ export function nameScreen(): Promise<string> {
 
 export function howToPlay(): Promise<void> {
   return new Promise((res) => {
+    // Main input is a finger: show touch controls instead of keys nobody can press.
+    const touchOnly = !!window.matchMedia?.('(pointer: coarse)').matches;
     const ok = h('button', { class: 'btn primary', type: 'button' }, 'Got it');
     const row = (k: string, v: string) => [h('div', {}, h('span', { class: 'kbd' }, k)), h('div', {}, v)];
     const el = screen('dim', h('div', { class: 'panel card' },
       h('h2', {}, 'How to play'),
       h('div', { class: 'controls-grid' },
-        ...row('WASD / Arrows', 'Walk around'),
-        ...row('E / Space', 'Talk, use things, continue dialogue'),
-        ...row('1 to 4', 'Pick a dialogue choice'),
-        ...row('Tab', 'Task list'),
-        ...row('Esc', 'Pause and settings'),
-        ...row('Mouse', 'Click the floor to walk, click a person or thing to walk up and use it'),
-        ...row('Objective', 'Click the objective at the top to walk to it')),
-      isTouch() ? h('p', {}, 'On touch screens: drag the stick to walk, tap Use to interact, tap choices to answer.') : null,
-      h('p', {}, 'Your four stats: Energy (yellow), Performance (blue), Reputation (red), and Chaos (purple). Chaos is not always bad.'),
+        ...(touchOnly ? [
+          ...row('Stick', 'Drag to walk around'),
+          ...row('Use', 'Talk to someone or use something nearby'),
+          ...row('Tap', 'Continue dialogue, pick a choice, or walk to a spot, person or thing'),
+          ...row('Objective', 'Tap the current objective to walk to it'),
+        ] : [
+          ...row('WASD / Arrows', 'Walk around'),
+          ...row('E / Space', 'Talk, use things, continue dialogue'),
+          ...row('1 to 4', 'Pick a dialogue choice'),
+          ...row('Tab', 'Task list'),
+          ...row('Esc', 'Pause and settings'),
+          ...row('Mouse', 'Click the floor to walk, click a person or thing to walk up and use it'),
+          ...row('Objective', 'Click the objective at the top to walk to it'),
+        ])),
+      !touchOnly && isTouch() ? h('p', {}, 'On touch screens: drag the stick to walk, tap Use to interact, tap choices to answer.') : null,
+      h('p', {}, 'Your four stats. Chaos is not always bad.'),
+      h('div', { class: 'stat-legend' }, (['energy', 'performance', 'reputation', 'chaos'] as StatKey[]).map((k) =>
+        h('div', {}, h('span', { html: ICONS[k], 'aria-hidden': 'true' }), k[0].toUpperCase() + k.slice(1)))),
       h('p', {}, 'There are 12 endings. Your choices, your work and the people you help (or annoy) decide which one you get.'),
       h('div', { class: 'row' }, ok)));
     ok.addEventListener('click', () => { sfx.play('click'); el.remove(); res(); });
